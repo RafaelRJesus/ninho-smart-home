@@ -1,9 +1,9 @@
 export default [
   {
-    ignores: ['dist/**', 'node_modules/**', 'home-assistant-nerd-edition/**'],
+    ignores: ['dist/**', 'node_modules/**'],
   },
   {
-    files: ['src/**/*.{js,jsx}', 'server/**/*.js', 'scripts/**/*.js', 'tests/**/*.js'],
+    files: ['src/**/*.{js,jsx}', 'server/**/*.js', 'tests/**/*.js'],
     languageOptions: {
       ecmaVersion: 'latest',
       sourceType: 'module',

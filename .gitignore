@@ -1,47 +1,11 @@
 node_modules
 dist
+data
 .env
 .env.*
 !.env.example
-!.env.*.example
+*.log
 .DS_Store
 Thumbs.db
-
-# Logs e diagnósticos locais
-*.log
-logs/
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-pnpm-debug.log*
-
-# Cobertura, caches e saídas de ferramentas
-coverage/
-.nyc_output/
-.vite/
-.cache/
-.eslintcache
-.turbo/
-.pnpm-store/
-
-# Configurações pessoais de editor
 .idea/
 .vscode/
-*.swp
-*.swo
-*~
-
-# Diretórios temporários
-tmp/
-temp/
-playwright-report
-test-results
-home-assistant-nerd-edition-specs.zip
-
-# Documentação interna: manter somente no ambiente local
-docs/
-
-# Referências técnicas privadas: manter somente o planejamento de sprints no Git.
-home-assistant-nerd-edition/*/
-!home-assistant-nerd-edition/sprints/
-!home-assistant-nerd-edition/sprints/**
