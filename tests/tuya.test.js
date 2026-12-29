@@ -1,35 +1,103 @@
-import test from 'node:test';
 import assert from 'node:assert/strict';
-import { commandFor, inferType, normalizedStatusValue, statusValue, TuyaClient } from '../server/tuya-client.js';
+import { createRequire } from 'node:module';
+import net from 'node:net';
+import test from 'node:test';
+import TuyAPI from 'tuyapi';
+import { TuyaDriver } from '../server/drivers/tuya.js';
+import { decode, describe, encode } from '../server/drivers/tuya-map.js';
+import { Home } from '../server/home.js';
+import { newStore, until } from './helpers.js';
 
-test('assinatura Tuya é HMAC-SHA256 em maiúsculas', () => {
-  const client = new TuyaClient({ accessId: 'id', accessSecret: 'secret', region: 'us' });
-  assert.match(client.sign('payload'), /^[A-F0-9]{64}$/);
-  assert.equal(client.host, 'https://openapi.tuyaus.com');
+const require = createRequire(import.meta.url);
+const { MessageParser, CommandType } = require('tuyapi/lib/message-parser');
+const KEY = '0123456789abcdef';
+const gangs = [1, 2, 3].map(dp => ({ code: `switch_${dp}`, dp, spec: { type: 'bool' } }));
+
+test('interruptor de três teclas vira três dispositivos independentes', () => {
+  const devices = describe({ id: 'abc', name: 'Interruptor', category: 'kg' }, gangs);
+  assert.deepEqual(devices.map(device => device.name), ['Interruptor 1', 'Interruptor 2', 'Interruptor 3']);
+  assert.ok(devices.every(device => device.type === 'light'));
+  assert.deepEqual(encode(devices[1], { power: true }, gangs).map(({ dp, value }) => [dp, value]), [[2, true]]);
+  assert.deepEqual(decode(devices[2], { switch_1: true, switch_3: false }, gangs), { power: false });
 });
 
-test('mapeia funções e escalas do aparelho', () => {
-  const functions = [{ code: 'switch_led', values: '{}' }, { code: 'bright_value_v2', values: '{"min":10,"max":1000}' }];
-  assert.deepEqual(commandFor(functions, 'power', true), { code: 'switch_led', value: true });
-  assert.deepEqual(commandFor(functions, 'brightness', 50), { code: 'bright_value_v2', value: 505 });
-  assert.equal(inferType('dj', functions), 'light');
-  assert.equal(statusValue([{ code: 'switch_led', value: true }], ['switch_led'], false), true);
-  assert.equal(normalizedStatusValue([{code:'bright_value_v2',value:1000}],functions,['bright_value_v2'],50,'brightness'),100);
-  assert.equal(normalizedStatusValue([{code:'bright_value_v2',value:505}],functions,['bright_value_v2'],50,'brightness'),50);
+test('converte brilho e temperatura para a escala do aparelho', () => {
+  const props = [{ code: 'switch_led', dp: 20 }, { code: 'bright_value_v2', dp: 22, spec: { min: 10, max: 1000 } }, { code: 'temp_set', dp: 2, spec: { scale: 1 } }];
+  const [device] = describe({ id: 'x', category: 'dj' }, props);
+  const commands = encode(device, { brightness: 50, temperature: 22 }, props);
+  assert.deepEqual(commands.map(item => item.value), [505, 220]);
+  assert.deepEqual(decode(device, { switch_led: true, bright_value_v2: 505, temp_set: 220 }, props), { power: true, brightness: 50, temperature: 22 });
 });
 
-test('normaliza escala de temperatura recebida da Tuya',()=>{
-  const functions=[{code:'temp_current',values:'{"scale":1}'}];
-  assert.equal(normalizedStatusValue([{code:'temp_current',value:235}],functions,['temp_current'],null,'temperature'),23.5);
+/** Aparelho Tuya falso que fala o protocolo 3.3 de verdade por TCP. */
+async function fakeDevice(dps) {
+  const parser = new MessageParser({ key: KEY, version: '3.3' });
+  const sockets = new Set();
+  const server = net.createServer(socket => {
+    sockets.add(socket);
+    socket.on('error', () => {});
+    socket.on('data', data => {
+      for (const { commandByte, payload, sequenceN } of parser.parse(data)) {
+        const reply = (command, body) => socket.write(parser.encode({ data: body, commandByte: command, sequenceN, encrypted: true }));
+        if (commandByte === CommandType.DP_QUERY) reply(CommandType.DP_QUERY, { dps });
+        if (commandByte === CommandType.CONTROL) { Object.assign(dps, payload.dps); reply(CommandType.STATUS, { dps: payload.dps }); }
+      }
+    });
+  });
+  await new Promise(resolve => { server.listen(0, '127.0.0.1', resolve); });
+  return { port: server.address().port, close: () => { sockets.forEach(socket => socket.destroy()); server.close(); } };
+}
+
+function setup(port, sent = []) {
+  const store = newStore();
+  let announce;
+  const cloud = {
+    listDevices: async () => [{ id: 'abc', name: 'Interruptor', category: 'kg', localKey: KEY }],
+    properties: async () => gangs,
+    request: async () => ({ online: true }),
+    status: async () => [{ code: 'switch_1', value: false }, { code: 'switch_2', value: true }],
+    send: async (id, commands) => { sent.push([id, commands]); },
+  };
+  const driver = new TuyaDriver({ cloud, store, connect: options => new TuyAPI({ ...options, port }), listen: found => { announce = found; return () => {}; } });
+  const home = new Home({ store, drivers: { tuya: driver } });
+  return { home, driver, dps: null, announce: () => announce({ id: 'abc', ip: '127.0.0.1', version: '3.3' }) };
+}
+
+test('controla o aparelho direto pela rede local, sem usar a nuvem', async t => {
+  const dps = { 1: true, 2: false, 3: false };
+  const sent = [];
+  const device = await fakeDevice(dps);
+  const { home, driver, announce } = setup(device.port, sent);
+  t.after(() => { home.stop(); device.close(); });
+  home.start();
+  await home.sync();
+  announce();
+  await until(() => home.states.get('tuya:abc:switch_1')?.via === 'local' && home.states.get('tuya:abc:switch_1').power === true);
+  await home.command('tuya:abc:switch_2', { power: true });
+  assert.deepEqual(dps, { 1: true, 2: true, 3: false });
+  assert.deepEqual(sent, []);
+  assert.equal(driver.status.local, 1);
 });
 
-test('rejeita controle não suportado pelo aparelho', () => {
-  assert.throws(() => commandFor([], 'power', true), /não oferece/);
+test('usa a nuvem quando o aparelho não está na rede local', async t => {
+  const sent = [];
+  const { home } = setup(1, sent);
+  t.after(() => home.stop());
+  home.start();
+  await home.sync();
+  await until(() => home.states.get('tuya:abc:switch_2')?.power === true);
+  await home.command('tuya:abc:switch_3', { power: true });
+  assert.deepEqual(sent, [['abc', [{ code: 'switch_3', value: true }]]]);
 });
 
-test('mapeia cor, volume e privacidade para códigos Tuya disponíveis',()=>{
-  const functions=[{code:'colour_data_v2',values:'{}'},{code:'volume_set',values:'{}'},{code:'basic_private',values:'{}'}];
-  assert.equal(commandFor(functions,'color','#ff0000').code,'colour_data_v2');
-  assert.deepEqual(commandFor(functions,'volume',42),{code:'volume_set',value:42});
-  assert.deepEqual(commandFor(functions,'cameraAction','privacy_on'),{code:'basic_private',value:true});
+test('marca como sem conexão quando o aparelho local cai', async t => {
+  const device = await fakeDevice({ 1: true, 2: false, 3: false });
+  const { home, announce } = setup(device.port);
+  t.after(() => home.stop());
+  home.start();
+  await home.sync();
+  announce();
+  await until(() => home.states.get('tuya:abc:switch_1')?.via === 'local' && home.states.get('tuya:abc:switch_1').power);
+  device.close();
+  await until(() => home.states.get('tuya:abc:switch_1').online === false);
 });

@@ -1,0 +1,71 @@
+const SWITCH = /^switch(_\d+)?$|^switch_led$/;
+const CODES = {
+  brightness: ['bright_value_v2', 'bright_value'],
+  temperature: ['temp_set'],
+};
+
+const scaleOf = spec => 10 ** Number(spec?.scale || 0);
+
+function typeOf(category = '', props) {
+  const has = code => props.some(prop => prop.code === code);
+  if (has('temp_set') || /^(kt|wk)/.test(category)) return 'ac';
+  if (/^(cz|pc)/.test(category)) return 'plug';
+  // Interruptores de parede (kg, tdq) quase sempre comandam luz; dá para trocar o tipo no app.
+  if (has('switch_led') || /^(kg|tdq|dj|xdd|fwl|dd|tgkg|tgq)/.test(category)) return 'light';
+  return 'plug';
+}
+
+/**
+ * Transforma um aparelho Tuya em um ou mais dispositivos do Ninho.
+ * Um interruptor de três teclas vira três dispositivos, cada um com o próprio cômodo e posição.
+ */
+export function describe(item, props) {
+  const switches = props.filter(prop => SWITCH.test(prop.code));
+  const name = item.customName || item.name || 'Aparelho Tuya';
+  const type = typeOf(item.category, props);
+  if (switches.length > 1) {
+    return switches.map((prop, index) => ({
+      id: `tuya:${item.id}:${prop.code}`, provider: 'tuya', externalId: item.id, channel: prop.code,
+      name: `${name} ${index + 1}`, type, caps: ['power'],
+    }));
+  }
+  const caps = Object.keys(CODES).filter(control => CODES[control].some(code => props.some(prop => prop.code === code)));
+  if (switches.length) caps.unshift('power');
+  if (!caps.length) return [];
+  return [{ id: `tuya:${item.id}`, provider: 'tuya', externalId: item.id, channel: switches[0]?.code || null, name, type, caps }];
+}
+
+const propFor = (device, control, props) => control === 'power'
+  ? props.find(prop => prop.code === device.channel)
+  : CODES[control]?.map(code => props.find(prop => prop.code === code)).find(Boolean);
+
+/** Controles do Ninho -> valores que o aparelho entende. */
+export function encode(device, controls, props) {
+  return Object.entries(controls).map(([control, value]) => {
+    const prop = propFor(device, control, props);
+    if (!prop) throw new Error(`Controle ${control} não encontrado no aparelho.`);
+    if (control === 'brightness') {
+      const { min = 10, max = 1000 } = prop.spec;
+      return { ...prop, value: Math.round(Number(min) + (value / 100) * (max - min)) };
+    }
+    if (control === 'temperature') return { ...prop, value: Math.round(value * scaleOf(prop.spec)) };
+    return { ...prop, value };
+  });
+}
+
+/** Valores do aparelho ({código: valor}) -> estado do Ninho. Ignora o que não veio. */
+export function decode(device, values, props) {
+  const state = {};
+  for (const control of device.caps) {
+    const prop = propFor(device, control, props);
+    const raw = prop && values[prop.code];
+    if (raw === undefined || raw === null) continue;
+    if (control === 'power') state.power = Boolean(raw);
+    if (control === 'temperature') state.temperature = raw / scaleOf(prop.spec);
+    if (control === 'brightness') {
+      const { min = 10, max = 1000 } = prop.spec;
+      state.brightness = Math.max(0, Math.min(100, Math.round(((raw - min) / (max - min)) * 100)));
+    }
+  }
+  return state;
+}
