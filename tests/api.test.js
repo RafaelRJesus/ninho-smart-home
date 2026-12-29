@@ -1,51 +1,95 @@
-import test, {after} from 'node:test';
 import assert from 'node:assert/strict';
+import test from 'node:test';
 import request from 'supertest';
+import { createApp } from '../server/app.js';
+import { DemoDriver } from '../server/drivers/demo.js';
+import { Home } from '../server/home.js';
+import { Store } from '../server/store.js';
+import { newStore } from './helpers.js';
 
-process.env.NODE_ENV='test';
-process.env.TUYA_ACCESS_ID='';
-process.env.TUYA_ACCESS_SECRET='';
-const {app}=await import('../server/index.js');
-const agent=request.agent(app);
-const registration=await agent.post('/api/v1/auth/register').send({email:'api-tests@ninho.local',password:'senha-de-teste-segura',displayName:'Teste API'});
-after(()=>{});
+async function setup() {
+  const store = newStore();
+  const demo = new DemoDriver();
+  demo.seed(store.data);
+  const home = new Home({ store, drivers: { demo } });
+  home.start();
+  const agent = request.agent(createApp({ store, home }));
+  await agent.post('/api/setup').send({ pin: '246810' }).expect(200);
+  return { store, demo, home, agent, app: createApp({ store, home }) };
+}
 
-test('health público e API v1 protegida respondem',async()=>{
-  const health=await request(app).get('/api/health');
-  const protectedRoute=await request(app).get('/api/v1/homes');
-  assert.equal(health.body.ok,true);assert.equal(protectedRoute.status,401);assert.equal(protectedRoute.body.code,'AUTHENTICATION_REQUIRED');
+test('sem PIN ninguém vê nem controla a casa', async () => {
+  const { app, home } = await setup();
+  await request(app).get('/api/home').expect(401);
+  await request(app).post('/api/devices/demo:1/command').send({ power: false }).expect(401);
+  await request(app).get('/api/home').set('Cookie', 'ninho=9999999999999.falso').expect(401);
+  await request(app).post('/api/setup').send({ pin: '111111' }).expect(409);
+  assert.equal(home.states.get('demo:1').power, true);
 });
 
-test('versão pública identifica release, ambiente e build sem expor configuração',async()=>{
-  const response=await request(app).get('/api/version');
-  assert.equal(response.status,200);
-  assert.match(response.body.version,/^\d+\.\d+\.\d+$/);
-  assert.equal(response.body.environment,'test');
-  assert.ok(['name','version','environment','commit','builtAt'].every(key=>Object.hasOwn(response.body,key)));
-  assert.equal(response.body.AUTH_SECRET,undefined);
+test('bloqueia por um minuto depois de cinco PINs errados', async () => {
+  const { app } = await setup();
+  for (let attempt = 0; attempt < 5; attempt += 1) await request(app).post('/api/login').send({ pin: '000000' }).expect(401);
+  await request(app).post('/api/login').send({ pin: '246810' }).expect(429);
 });
 
-test('sessão usa cookies HttpOnly e não devolve token ao JavaScript',()=>{
-  assert.equal(registration.body.accessToken,undefined);
-  const cookies=registration.headers['set-cookie'];
-  assert.ok(cookies.some(value=>value.startsWith('ninho_access=')&&value.includes('HttpOnly')));
-  assert.ok(cookies.some(value=>value.startsWith('ninho_refresh=')&&value.includes('HttpOnly')));
+test('comanda um aparelho e recusa valores inválidos', async () => {
+  const { agent, home } = await setup();
+  await agent.post('/api/devices/demo:3/command').send({ power: true, temperature: 21 }).expect(200);
+  assert.equal(home.states.get('demo:3').temperature, 21);
+  for (const body of [{}, { temperature: 50 }, { power: 'sim' }, { volume: 10 }]) await agent.post('/api/devices/demo:3/command').send(body).expect(400);
+  await agent.post('/api/devices/nada/command').send({ power: true }).expect(404);
 });
 
-test('cofre persiste apenas credencial cifrada e respeita RBAC',async()=>{
-  const home=await agent.post('/api/v1/homes').send({name:'Casa do cofre'});
-  const saved=await agent.put(`/api/v1/homes/${home.body.id}/integrations/tuya/credentials`).send({credentials:{accessId:'id-confidencial',accessSecret:'segredo-que-nao-pode-vazar',region:'us'}});
-  assert.equal(saved.status,200);assert.equal(saved.body.provider,'tuya');assert.equal(saved.body.accessSecret,undefined);
-  const listed=await agent.get(`/api/v1/homes/${home.body.id}/integrations`);
-  assert.equal(listed.body[0].status,'configured');assert.equal(JSON.stringify(listed.body).includes('segredo-que-nao-pode-vazar'),false);
+test('comando que falha não muda o estado', async () => {
+  const { agent, demo, home } = await setup();
+  demo.send = async () => { throw new Error('caiu'); };
+  const { body } = await agent.post('/api/devices/demo:1/command').send({ power: false }).expect(502);
+  assert.equal(body.error, 'Luz da sala não respondeu.');
+  assert.equal(home.states.get('demo:1').power, true);
 });
 
-test('rotas legadas foram removidas após a janela de compatibilidade',async()=>{
-  for(const path of ['/api/devices','/api/rooms','/api/scenes','/api/automations','/api/energy','/api/assistant'])assert.equal((await agent.get(path)).status,404,path);
+test('frase em português aciona os aparelhos de verdade', async () => {
+  const { agent, demo } = await setup();
+  const sent = [];
+  demo.send = async (device, controls) => { sent.push([device.name, controls]); };
+  const { body } = await agent.post('/api/say').send({ text: 'apagar as luzes da sala' }).expect(200);
+  assert.deepEqual(sent, [['Luz da sala', { power: false }]]);
+  assert.equal(body.reply, 'Pronto: Luz da sala.');
 });
 
-test('recuperação responde de forma indistinguível para e-mail existente ou ausente',async()=>{
-  const known=await request(app).post('/api/v1/auth/password/forgot').send({email:'api-tests@ninho.local'});
-  const unknown=await request(app).post('/api/v1/auth/password/forgot').send({email:'ausente@ninho.local'});
-  assert.equal(known.status,202);assert.equal(unknown.status,202);assert.equal(known.body.message,unknown.body.message);
+test('cena roda ao tocar e no horário marcado, uma vez por minuto', async () => {
+  const { agent, home, demo } = await setup();
+  let sent = 0;
+  demo.send = async () => { sent += 1; };
+  const { body: scene } = await agent.post('/api/scenes').send({ name: 'Boa noite', time: '22:30', days: [1], actions: [{ deviceId: 'demo:1', controls: { power: false } }] }).expect(201);
+  await agent.post(`/api/scenes/${scene.id}/run`).expect(200);
+  assert.equal(sent, 1);
+  home.runSchedule(new Date(2026, 11, 29, 22, 30)); // terça
+  assert.equal(sent, 1);
+  home.runSchedule(new Date(2026, 11, 28, 22, 30)); // segunda
+  home.runSchedule(new Date(2026, 11, 28, 22, 30, 20));
+  assert.equal(sent, 2);
+});
+
+test('salva a planta, sobrevive a reinício e solta aparelhos de cômodo excluído', async () => {
+  const { agent, store } = await setup();
+  const rooms = [{ id: 'sala', name: 'Sala grande', x: 0, y: 0, w: 6, h: 4 }];
+  await agent.put('/api/plan').send({ rooms, places: [{ id: 'demo:1', roomId: 'sala', x: 1, y: 1 }] }).expect(200);
+  const reopened = new Store(store.file.replace(/\/ninho\.json$/, ''));
+  assert.equal(reopened.data.rooms[0].name, 'Sala grande');
+  assert.equal(reopened.data.devices.find(device => device.id === 'demo:1').x, 1);
+  assert.equal(reopened.data.devices.find(device => device.id === 'demo:4').roomId, null);
+  await agent.put('/api/plan').send({ rooms: [{ ...rooms[0], w: -1 }], places: [] }).expect(400);
+});
+
+test('procurar aparelhos de novo mantém o nome e o lugar escolhidos', async () => {
+  const { agent } = await setup();
+  await agent.patch('/api/devices/demo:1').send({ name: 'Lustre' }).expect(200);
+  await agent.post('/api/sync').expect(200);
+  const { body } = await agent.get('/api/home').expect(200);
+  const device = body.devices.find(item => item.id === 'demo:1');
+  assert.equal(device.name, 'Lustre');
+  assert.equal(device.room, 'Sala');
+  assert.equal(JSON.stringify(body).includes('hash'), false);
 });

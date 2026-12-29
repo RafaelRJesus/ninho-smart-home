@@ -1,0 +1,69 @@
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import express from 'express';
+import { Auth } from './auth.js';
+import { AppError } from './errors.js';
+
+const dist = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../dist');
+
+export function createApp({ store, home }) {
+  const app = express();
+  const auth = new Auth(store);
+  const api = express.Router();
+
+  app.disable('x-powered-by');
+  app.use((_req, res, next) => {
+    res.set({
+      'Content-Security-Policy': "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'",
+      'X-Content-Type-Options': 'nosniff',
+      'Referrer-Policy': 'no-referrer',
+    });
+    next();
+  });
+
+  api.use(express.json({ limit: '200kb' }));
+  api.get('/health', (_req, res) => res.json({ ok: true }));
+  api.get('/session', (req, res) => res.json({ configured: auth.configured, open: auth.valid(req) }));
+  api.post('/setup', (req, res) => { auth.setup(req.body?.pin); auth.open(req, res); res.json({ ok: true }); });
+  api.post('/login', (req, res) => { auth.login(req.body?.pin); auth.open(req, res); res.json({ ok: true }); });
+  api.use((req, _res, next) => next(auth.valid(req) ? undefined : new AppError('Digite o PIN da casa.', 401)));
+
+  api.post('/logout', (_req, res) => { res.clearCookie('ninho'); res.json({ ok: true }); });
+  api.get('/home', (_req, res) => res.json(home.view()));
+  api.get('/events', (req, res) => {
+    res.set({ 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', 'X-Accel-Buffering': 'no' });
+    res.flushHeaders();
+    res.write('retry: 2000\n\n');
+    const send = event => res.write(`data: ${JSON.stringify(event)}\n\n`);
+    const ping = setInterval(() => res.write(': ping\n\n'), 25_000);
+    home.on('event', send);
+    req.on('close', () => { clearInterval(ping); home.off('event', send); });
+  });
+  api.post('/sync', async (_req, res) => res.json(await home.sync()));
+  api.post('/say', async (req, res) => res.json(await home.say(req.body?.text)));
+  api.post('/devices/:id/command', async (req, res) => res.json(await home.command(req.params.id, req.body)));
+  api.patch('/devices/:id', (req, res) => { home.updateDevice(req.params.id, req.body); res.json({ ok: true }); });
+  api.put('/plan', (req, res) => { home.savePlan(req.body); res.json({ ok: true }); });
+  api.post('/scenes', (req, res) => res.status(201).json(home.saveScene(req.body)));
+  api.put('/scenes/:id', (req, res) => res.json(home.saveScene(req.body, req.params.id)));
+  api.delete('/scenes/:id', (req, res) => { home.deleteScene(req.params.id); res.json({ ok: true }); });
+  api.post('/scenes/:id/run', async (req, res) => res.json(await home.runScene(req.params.id)));
+  if (home.drivers.smartthings) {
+    api.get('/smartthings/authorize', (_req, res) => res.json({ url: home.drivers.smartthings.authorizeUrl() }));
+    api.post('/smartthings/link', async (req, res) => { await home.drivers.smartthings.link(req.body?.code); res.json(await home.sync()); });
+  }
+  api.use((_req, _res, next) => next(new AppError('Endereço não encontrado.', 404)));
+  app.use('/api', api);
+
+  // Os arquivos em /assets têm hash no nome: o tablet pode guardá-los para sempre.
+  app.use('/assets', express.static(path.join(dist, 'assets'), { immutable: true, maxAge: '1y', fallthrough: false }));
+  app.use(express.static(dist, { maxAge: 0 }));
+  app.get('/{*path}', (_req, res) => res.sendFile(path.join(dist, 'index.html')));
+
+  app.use((error, _req, res, _next) => {
+    const status = error.status || 500;
+    if (status >= 500 && !(error instanceof AppError)) console.error(error);
+    res.status(status).json({ error: error instanceof AppError ? error.message : status < 500 ? 'Pedido inválido.' : 'Algo deu errado no servidor.' });
+  });
+  return app;
+}
