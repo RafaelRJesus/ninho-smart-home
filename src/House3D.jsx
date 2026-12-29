@@ -1,0 +1,189 @@
+import { useEffect, useRef, useState } from 'react';
+import { AmbientLight, BoxGeometry, Color, DirectionalLight, Group, Mesh, MeshLambertMaterial, PerspectiveCamera, Scene, SphereGeometry, Vector3, WebGLRenderer } from 'three';
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { DeviceIcon, describeState } from './device.jsx';
+
+const WALL = 0.9;
+const HEIGHT = { light: 1.5, ac: 1.25, tv: 0.9, plug: 0.55 };
+const FLOOR_OFF = new Color('#24433c');
+const FLOOR_ON = new Color('#e0a644');
+const box = new BoxGeometry(1, 1, 1);
+const ball = new SphereGeometry(0.11, 16, 12);
+const SHAPES = { ac: [0.9, 0.24, 0.2], tv: [1.1, 0.6, 0.07], plug: [0.16, 0.16, 0.16] };
+
+function addBox(group, material, [w, h, d], [x, y, z]) {
+  const mesh = new Mesh(box, material);
+  mesh.scale.set(w, h, d);
+  mesh.position.set(x, y, z);
+  group.add(mesh);
+}
+
+/** Cena three.js que só desenha quando algo muda: parada, não gasta bateria nem processador do tablet. */
+class HouseScene {
+  constructor(canvas, onFrame) {
+    this.onFrame = onFrame;
+    this.renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'low-power' });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.75));
+    this.scene = new Scene();
+    this.scene.add(new AmbientLight('#cfe9df', 1.7));
+    const sun = new DirectionalLight('#ffffff', 1.8);
+    sun.position.set(-4, 10, 6);
+    this.scene.add(sun);
+    this.camera = new PerspectiveCamera(32, 1, 0.1, 400);
+    this.controls = new OrbitControls(this.camera, canvas);
+    this.controls.maxPolarAngle = 1.3;
+    this.controls.addEventListener('change', () => this.invalidate());
+    this.controls.addEventListener('start', () => { this.touched = true; });
+    this.wall = new MeshLambertMaterial({ color: '#7fa598' });
+    this.gadgetOff = new MeshLambertMaterial({ color: '#c9d8d2' });
+    this.gadgetOn = new MeshLambertMaterial({ color: '#ffffff', emissive: '#4fd6a4', emissiveIntensity: 0.7 });
+    this.bulbOn = new MeshLambertMaterial({ color: '#fff1cf', emissive: '#ffc861', emissiveIntensity: 1 });
+    this.floors = new Map();
+    this.house = new Group();
+    this.gadgets = new Group();
+    this.scene.add(this.house, this.gadgets);
+  }
+
+  setRooms(rooms) {
+    this.house.clear();
+    this.floors.forEach(material => material.dispose());
+    this.floors.clear();
+    for (const { id, x, y, w, h } of rooms) {
+      const material = new MeshLambertMaterial({ color: FLOOR_OFF });
+      this.floors.set(id, material);
+      const t = 0.07;
+      addBox(this.house, material, [w - 0.02, 0.1, h - 0.02], [x + w / 2, -0.05, y + h / 2]);
+      addBox(this.house, this.wall, [w, WALL, t], [x + w / 2, WALL / 2, y + t / 2]);
+      addBox(this.house, this.wall, [t, WALL, h - 2 * t], [x + t / 2, WALL / 2, y + h / 2]);
+      // As paredes da frente são baixas para não esconder os cômodos.
+      addBox(this.house, this.wall, [w, 0.16, t], [x + w / 2, 0.08, y + h - t / 2]);
+      addBox(this.house, this.wall, [t, 0.16, h - 2 * t], [x + w - t / 2, 0.08, y + h / 2]);
+    }
+    this.bounds = rooms.length ? {
+      x1: Math.min(...rooms.map(room => room.x)), z1: Math.min(...rooms.map(room => room.y)),
+      x2: Math.max(...rooms.map(room => room.x + room.w)), z2: Math.max(...rooms.map(room => room.y + room.h)),
+    } : null;
+    this.fit();
+  }
+
+  setDevices(devices) {
+    this.gadgets.clear();
+    const lit = new Map();
+    for (const { type, roomId, x, y, state } of devices) {
+      const on = state.online && state.power;
+      if (type === 'light') {
+        const mesh = new Mesh(ball, on ? this.bulbOn : this.gadgetOff);
+        mesh.position.set(x, HEIGHT.light - 0.35, y);
+        this.gadgets.add(mesh);
+        if (on) lit.set(roomId, Math.max(lit.get(roomId) || 0, 0.35 + (state.brightness ?? 100) / 180));
+      } else {
+        addBox(this.gadgets, on ? this.gadgetOn : this.gadgetOff, SHAPES[type] || SHAPES.plug, [x, HEIGHT[type] - 0.35, y]);
+      }
+    }
+    this.floors.forEach((material, id) => material.color.copy(FLOOR_OFF).lerp(FLOOR_ON, Math.min(1, lit.get(id) || 0)));
+    this.invalidate();
+  }
+
+  resize(width, height) {
+    if (!width || !height) return;
+    this.size = { width, height };
+    this.renderer.setSize(width, height, false);
+    this.camera.aspect = width / height;
+    this.camera.updateProjectionMatrix();
+    if (this.touched) this.invalidate(); else this.fit();
+  }
+
+  fit() {
+    if (!this.bounds || !this.size) return this.invalidate();
+    const { x1, x2, z1, z2 } = this.bounds;
+    const corners = [x1, x2].flatMap(x => [z1, z2].flatMap(z => [0, 1.6].map(y => new Vector3(x, y, z))));
+    const target = new Vector3((x1 + x2) / 2, 0.3, (z1 + z2) / 2);
+    const direction = new Vector3(0.42, 1.15, 0.9).normalize();
+    this.controls.target.copy(target);
+    for (let distance = 4; distance < 300; distance *= 1.04) {
+      this.camera.position.copy(target).addScaledVector(direction, distance);
+      this.camera.lookAt(target);
+      this.camera.updateMatrixWorld();
+      if (corners.every(corner => { const p = corner.clone().project(this.camera); return p.z < 1 && Math.abs(p.x) < 0.9 && Math.abs(p.y) < 0.84; })) break;
+    }
+    const distance = this.camera.position.distanceTo(target);
+    this.controls.minDistance = distance * 0.3;
+    this.controls.maxDistance = distance * 1.8;
+    this.touched = false;
+    this.controls.update();
+    this.invalidate();
+  }
+
+  invalidate() {
+    this.frame ??= requestAnimationFrame(() => {
+      this.frame = null;
+      if (!this.size) return;
+      this.renderer.render(this.scene, this.camera);
+      this.onFrame((x, y, z) => {
+        const point = new Vector3(x, y, z).project(this.camera);
+        return [(point.x + 1) / 2 * this.size.width, (1 - point.y) / 2 * this.size.height];
+      });
+    });
+  }
+
+  dispose() {
+    cancelAnimationFrame(this.frame);
+    this.controls.dispose();
+    this.floors.forEach(material => material.dispose());
+    [this.wall, this.gadgetOff, this.gadgetOn, this.bulbOn].forEach(material => material.dispose());
+    this.renderer.dispose();
+  }
+}
+
+export default function House3D({ rooms, devices, selectedId, onTap }) {
+  const stage = useRef(null);
+  const canvas = useRef(null);
+  const overlay = useRef(null);
+  const scene = useRef(null);
+  const [failed, setFailed] = useState(false);
+  const placed = devices.filter(device => device.roomId && !device.hidden);
+  const plan = JSON.stringify(rooms);
+
+  useEffect(() => {
+    let house;
+    try {
+      house = new HouseScene(canvas.current, project => {
+        for (const element of overlay.current?.children || []) {
+          const [x, y] = project(...element.dataset.at.split(',').map(Number));
+          element.style.transform = `translate(${x}px, ${y}px) translate(-50%, -50%)`;
+        }
+      });
+    } catch {
+      setFailed(true);
+      return undefined;
+    }
+    scene.current = house;
+    const observer = new ResizeObserver(([entry]) => house.resize(entry.contentRect.width, entry.contentRect.height));
+    observer.observe(stage.current);
+    return () => { observer.disconnect(); house.dispose(); scene.current = null; };
+  }, []);
+
+  useEffect(() => { scene.current?.setRooms(JSON.parse(plan)); }, [plan]);
+  useEffect(() => { scene.current?.setDevices(placed); });
+
+  if (failed) return <div className="notice"><p>Este navegador não abre o mapa 3D. Use a lista de aparelhos.</p></div>;
+  return (
+    <div className="stage" ref={stage}>
+      <canvas ref={canvas} aria-hidden="true" />
+      <div className="overlay" ref={overlay}>
+        {rooms.map(room => <span key={room.id} className="room-name" data-at={`${room.x + room.w / 2},0,${room.y + room.h * 0.74}`}>{room.name}</span>)}
+        {placed.map(device => (
+          <button
+            key={device.id} type="button" data-at={`${device.x},${HEIGHT[device.type]},${device.y}`}
+            className={`marker ${device.type}`} data-on={Boolean(device.state.online && device.state.power)} data-offline={!device.state.online}
+            data-busy={Boolean(device.busy)} data-selected={device.id === selectedId}
+            aria-label={`${device.name}: ${describeState(device)}`} onClick={() => onTap(device)}
+          >
+            <DeviceIcon type={device.type} />
+          </button>
+        ))}
+      </div>
+      <button type="button" className="recenter" onClick={() => scene.current?.fit()}>Centralizar</button>
+    </div>
+  );
+}
