@@ -44,10 +44,12 @@ No Windows, libere o Node.js no firewall para redes privadas. É assim que o Nin
 
 ### 2. Samsung
 
+> **Atenção:** desde novembro de 2026, criar o app na Samsung exige um plano pago do SmartThings. Sem ele, use o Ninho só com Tuya/Ekaza.
+
 O token pessoal da Samsung vence em 24 horas, por isso o Ninho usa um app OAuth, que se renova sozinho.
 
-1. Instale a [CLI do SmartThings](https://github.com/SmartThingsCommunity/smartthings-cli) e rode `smartthings apps:create`.
-2. Escolha **OAuth-In App**, os escopos `r:devices:*`, `w:devices:*` e `x:devices:*`, e o Redirect URI `https://httpbin.org/get`.
+1. Instale a [CLI do SmartThings](https://github.com/SmartThingsCommunity/smartthings-cli) e rode `smartthings smartapps:create` (nas versões antigas, `apps:create`).
+2. Dê um nome e uma descrição, marque os escopos `r:devices:*`, `w:devices:*` e `x:devices:*` e informe o Redirect URI `https://httpbin.org/get`.
 3. Copie o Client ID e o Client Secret para o `.env` e reinicie.
 4. Em **Ajustes**, toque em **Autorizar conta Samsung** e cole o endereço da página que abrir.
 
