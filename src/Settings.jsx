@@ -96,6 +96,33 @@ function SamsungTv({ status, notify }) {
   );
 }
 
+function Hue({ status, notify }) {
+  const [ip, setIp] = useState('');
+  const [busy, setBusy] = useState(false);
+  const pair = async event => {
+    event.preventDefault();
+    setBusy(true);
+    try { await post('/hue/pair', { ip }); setIp(''); } catch (error) { notify(error.message); }
+    setBusy(false);
+  };
+  const forget = async () => {
+    if (!window.confirm('Desconectar a ponte Hue? As lâmpadas saem do Ninho.')) return;
+    try { await api('/hue', { method: 'DELETE' }); } catch (error) { notify(error.message); }
+  };
+  return (
+    <section className="card stack">
+      <h2>Philips Hue</h2>
+      {status.configured
+        ? <><Status ok>{`Ponte conectada (${status.bridge}).`}</Status><button type="button" onClick={forget}>Desconectar</button></>
+        : <form className="stack" onSubmit={pair}>
+            <label>IP da ponte Hue<input value={ip} required placeholder="192.168.10.2" autoComplete="off" onChange={event => setIp(event.target.value)} /></label>
+            <p className="hint">No app Philips Hue: Configurações, Ponte, para ver o IP. Aperte o botão redondo em cima da ponte e clique em Parear em até 30 segundos.</p>
+            <button type="submit" className="primary" disabled={busy}>{busy ? 'Pareando…' : 'Parear'}</button>
+          </form>}
+    </section>
+  );
+}
+
 function Cameras({ status, notify }) {
   const [form, setForm] = useState({ name: '', ip: '', key: '', stream: 'sub' });
   const [busy, setBusy] = useState(false);
@@ -159,7 +186,7 @@ function Screen() {
 
 export function Settings({ home, notify, open, logout }) {
   const [busy, setBusy] = useState(false);
-  const { tuya, samsung, camera, demo } = home.integrations;
+  const { tuya, samsung, camera, hue, demo } = home.integrations;
   const hidden = home.devices.filter(device => device.hidden);
   const synced = ({ total, errors }) => notify(errors.length ? errors.join(' ') : `${total} ${total === 1 ? 'aparelho encontrado' : 'aparelhos encontrados'}.`);
   const sync = async () => {
@@ -174,6 +201,7 @@ export function Settings({ home, notify, open, logout }) {
       {tuya && <Tuya status={tuya} notify={notify} synced={synced} />}
       {samsung && <SamsungTv status={samsung} notify={notify} />}
       {camera && <Cameras status={camera} notify={notify} />}
+      {hue && <Hue status={hue} notify={notify} />}
       <Screen />
       {hidden.length > 0 && <section className="card stack"><h2>Aparelhos escondidos</h2>{hidden.map(device => <button type="button" key={device.id} onClick={() => open(device)}>{device.name}</button>)}</section>}
       <section className="card stack"><h2>Rede</h2>
