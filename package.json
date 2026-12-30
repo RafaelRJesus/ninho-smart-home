@@ -25,7 +25,8 @@
     "react-dom": "19.2.7",
     "three": "0.188.0",
     "tuyapi": "7.7.2",
-    "vite": "8.4.6"
+    "vite": "8.4.6",
+    "ws": "8.23.4"
   },
   "devDependencies": {
     "eslint": "^9.39.5",

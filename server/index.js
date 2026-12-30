@@ -1,7 +1,7 @@
 import os from 'node:os';
 import { createApp } from './app.js';
 import { DemoDriver } from './drivers/demo.js';
-import { SmartThingsDriver } from './drivers/smartthings.js';
+import { SamsungDriver } from './drivers/samsung.js';
 import { TuyaCloud } from './drivers/tuya-cloud.js';
 import { TuyaDriver } from './drivers/tuya.js';
 import { Home } from './home.js';
@@ -21,13 +21,7 @@ if (demo) {
     ? new TuyaCloud({ accessId: env.TUYA_ACCESS_ID, accessSecret: env.TUYA_ACCESS_SECRET, region: env.TUYA_REGION || 'us' })
     : null;
   drivers.tuya = new TuyaDriver({ cloud, store });
-  drivers.smartthings = new SmartThingsDriver({
-    store,
-    clientId: env.SMARTTHINGS_CLIENT_ID,
-    clientSecret: env.SMARTTHINGS_CLIENT_SECRET,
-    redirectUri: env.SMARTTHINGS_REDIRECT_URI || 'https://httpbin.org/get',
-    token: env.SMARTTHINGS_TOKEN,
-  });
+  drivers.samsung = new SamsungDriver({ store });
 }
 
 const home = new Home({ store, drivers });

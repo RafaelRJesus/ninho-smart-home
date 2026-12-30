@@ -48,9 +48,10 @@ export function createApp({ store, home }) {
   api.put('/scenes/:id', (req, res) => res.json(home.saveScene(req.body, req.params.id)));
   api.delete('/scenes/:id', (req, res) => { home.deleteScene(req.params.id); res.json({ ok: true }); });
   api.post('/scenes/:id/run', async (req, res) => res.json(await home.runScene(req.params.id)));
-  if (home.drivers.smartthings) {
-    api.get('/smartthings/authorize', (_req, res) => res.json({ url: home.drivers.smartthings.authorizeUrl() }));
-    api.post('/smartthings/link', async (req, res) => { await home.drivers.smartthings.link(req.body?.code); res.json(await home.sync()); });
+  if (home.drivers.samsung) {
+    api.get('/samsung/tvs', async (_req, res) => res.json(await home.drivers.samsung.find()));
+    api.post('/samsung/tvs', async (req, res) => { await home.drivers.samsung.pair(req.body?.ip); await home.sync(); res.status(201).json({ ok: true }); });
+    api.delete('/samsung/tvs/:id', async (req, res) => { home.drivers.samsung.forget(req.params.id); await home.sync(); res.json({ ok: true }); });
   }
   api.use((_req, _res, next) => next(new AppError('Endereço não encontrado.', 404)));
   app.use('/api', api);

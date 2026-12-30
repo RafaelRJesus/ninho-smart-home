@@ -113,6 +113,7 @@ export class Home extends EventEmitter {
       await this.drivers[device.provider].send(device, controls);
     } catch (error) {
       console.error(`Comando falhou em ${device.name}: ${error.message}`);
+      if (error instanceof AppError) throw error;
       throw new AppError(`${device.name} não respondeu.`, 502);
     }
     this.setState(id, controls);
