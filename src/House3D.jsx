@@ -4,12 +4,13 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { DeviceIcon, describeState } from './device.jsx';
 
 const WALL = 0.9;
-const HEIGHT = { light: 1.5, ac: 1.25, tv: 0.9, plug: 0.55 };
+const HEIGHT = { light: 1.5, ac: 1.25, tv: 0.9, switch: 1.05, plug: 0.5, usb: 0.5, usbc: 0.5 };
+const wallHeight = type => HEIGHT[type] ?? 0.5;
 const FLOOR_OFF = new Color('#24433c');
 const FLOOR_ON = new Color('#e0a644');
 const box = new BoxGeometry(1, 1, 1);
 const ball = new SphereGeometry(0.11, 16, 12);
-const SHAPES = { ac: [0.9, 0.24, 0.2], tv: [1.1, 0.6, 0.07], plug: [0.16, 0.16, 0.16] };
+const SHAPES = { ac: [0.9, 0.24, 0.2], tv: [1.1, 0.6, 0.07], switch: [0.22, 0.3, 0.06], plug: [0.16, 0.16, 0.16], usb: [0.16, 0.16, 0.16], usbc: [0.16, 0.16, 0.16] };
 
 function addBox(group, material, [w, h, d], [x, y, z]) {
   const mesh = new Mesh(box, material);
@@ -69,7 +70,7 @@ class HouseScene {
   setDevices(devices) {
     this.gadgets.clear();
     const lit = new Map();
-    for (const { type, roomId, x, y, state } of devices) {
+    for (const { type, roomId, x, y, wall, state } of devices) {
       const on = state.online && state.power;
       if (type === 'light') {
         const mesh = new Mesh(ball, on ? this.bulbOn : this.gadgetOff);
@@ -77,7 +78,10 @@ class HouseScene {
         this.gadgets.add(mesh);
         if (on) lit.set(roomId, Math.max(lit.get(roomId) || 0, 0.35 + (state.brightness ?? 100) / 180));
       } else {
-        addBox(this.gadgets, on ? this.gadgetOn : this.gadgetOff, SHAPES[type] || SHAPES.plug, [x, HEIGHT[type] - 0.35, y]);
+        // Aparelho de parede: a face fina encosta na parede.
+        let shape = SHAPES[type] || SHAPES.plug;
+        if (wall === 'e' || wall === 'w') shape = [shape[2], shape[1], shape[0]];
+        addBox(this.gadgets, on ? this.gadgetOn : this.gadgetOff, shape, [x, wallHeight(type) - 0.35, y]);
       }
     }
     this.floors.forEach((material, id) => material.color.copy(FLOOR_OFF).lerp(FLOOR_ON, Math.min(1, lit.get(id) || 0)));
@@ -142,6 +146,8 @@ export default function House3D({ rooms, devices, selectedId, onTap }) {
   const scene = useRef(null);
   const [failed, setFailed] = useState(false);
   const placed = devices.filter(device => device.roomId && !device.hidden);
+  const perRoom = placed.reduce((map, device) => map.set(device.roomId, (map.get(device.roomId) || 0) + 1), new Map());
+  const sizeFor = roomId => Math.round(Math.max(24, Math.min(46, 46 * Math.sqrt(6 / (perRoom.get(roomId) || 1)))));
   const plan = JSON.stringify(rooms);
 
   useEffect(() => {
@@ -174,12 +180,13 @@ export default function House3D({ rooms, devices, selectedId, onTap }) {
         {rooms.map(room => <span key={room.id} className="room-name" data-at={`${room.x + room.w / 2},0,${room.y + room.h * 0.74}`}>{room.name}</span>)}
         {placed.map(device => (
           <button
-            key={device.id} type="button" data-at={`${device.x},${HEIGHT[device.type]},${device.y}`}
+            key={device.id} type="button" data-at={`${device.x},${HEIGHT[device.type] ?? 0.5},${device.y}`}
+            style={{ width: sizeFor(device.roomId), height: sizeFor(device.roomId) }}
             className={`marker ${device.type}`} data-on={Boolean(device.state.online && device.state.power)} data-offline={!device.state.online}
             data-busy={Boolean(device.busy)} data-selected={device.id === selectedId}
             aria-label={`${device.name}: ${describeState(device)}`} onClick={() => onTap(device)}
           >
-            <DeviceIcon type={device.type} />
+            <DeviceIcon type={device.type} size={Math.round(sizeFor(device.roomId) * 0.5)} />
           </button>
         ))}
       </div>

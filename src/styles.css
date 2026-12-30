@@ -50,7 +50,8 @@ nav button[aria-current] { background: var(--raised); color: var(--mint); }
 .overlay { position: absolute; inset: 0; pointer-events: none; }
 .overlay > * { position: absolute; left: 0; top: 0; }
 .room-name { font-size: .84rem; font-weight: 600; white-space: nowrap; text-shadow: 0 1px 3px #000, 0 0 6px #000; }
-.marker { pointer-events: auto; width: 46px; height: 46px; min-height: 0; padding: 0; border-radius: 50%; background: #12221ee6; border: 2px solid #6d8f84; }
+.marker { pointer-events: auto; display: grid; place-items: center; width: 46px; height: 46px; min-height: 0; padding: 0; border-radius: 50%; background: #12221ee6; border: 2px solid #6d8f84; }
+.marker svg { width: 55%; height: 55%; }
 .marker[data-on='true'] { background: var(--mint); border-color: var(--mint); color: #06231a; }
 .marker.light[data-on='true'] { background: var(--lamp); border-color: var(--lamp); color: #2c1f00; }
 .marker[data-offline='true'] { border-style: dashed; color: var(--muted); }

@@ -1,8 +1,8 @@
 import { useRef, useState } from 'react';
-import { Plus, Trash2 } from 'lucide-react';
+import { Plus, Trash2, Wand2 } from 'lucide-react';
 import { api } from './api.js';
 import { DeviceIcon } from './device.jsx';
-import { addRoom, assignPlace, changeRoom, movePlace, moveRoom, removeRoom } from './plan.js';
+import { addRoom, arrange, assignPlace, changeRoom, movePlace, moveRoom, removeRoom } from './plan.js';
 
 const newId = () => `c${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
@@ -17,13 +17,16 @@ function Meters({ label, value, onChange }) {
 }
 
 export default function PlanEditor({ home, notify, saved }) {
-  const [plan, setPlan] = useState(() => ({ rooms: home.rooms, places: home.devices.map(({ id, roomId, x, y }) => ({ id, roomId, x, y })) }));
+  const [plan, setPlan] = useState(() => ({ rooms: home.rooms, places: home.devices.map(({ id, roomId, x, y, wall }) => ({ id, roomId, x, y, wall: wall || null })) }));
+  const types = new Map(home.devices.map(device => [device.id, device.type]));
   const [selected, setSelected] = useState(null);
   const [saving, setSaving] = useState(false);
   const svg = useRef(null);
   const drag = useRef(null);
   const devices = new Map(home.devices.map(device => [device.id, device]));
   const room = plan.rooms.find(item => item.id === selected);
+  const perRoom = plan.places.reduce((map, place) => (place.roomId ? map.set(place.roomId, (map.get(place.roomId) || 0) + 1) : map), new Map());
+  const radius = place => Math.max(0.13, Math.min(0.32, 0.32 * Math.sqrt(6 / (perRoom.get(place.roomId) || 1))));
   const [frame, setFrame] = useState(null); // congela o enquadramento durante o arraste
   const width = frame?.width ?? Math.max(8, ...plan.rooms.map(item => item.x + item.w + 1));
   const height = frame?.height ?? Math.max(6, ...plan.rooms.map(item => item.y + item.h + 1));
@@ -58,6 +61,7 @@ export default function PlanEditor({ home, notify, saved }) {
     try { await api('/plan', { method: 'PUT', body: plan }); saved(); } catch (error) { notify(error.message); setSaving(false); }
   };
   const create = () => { const id = newId(); setPlan(current => addRoom(current, id, `Cômodo ${current.rooms.length + 1}`)); setSelected(id); };
+  const tidy = () => setPlan(current => arrange(current, types));
 
   return (
     <div className="plan">
@@ -76,13 +80,13 @@ export default function PlanEditor({ home, notify, saved }) {
           {plan.places.filter(place => place.roomId).map(place => (
             <g key={place.id} className="plan-device" transform={`translate(${place.x} ${place.y})`} onPointerDown={event => start(event, 'device', place)}>
               <title>{devices.get(place.id)?.name}</title>
-              <circle r="0.32" /><DeviceIcon type={devices.get(place.id)?.type} x="-0.18" y="-0.18" width="0.36" height="0.36" />
+              <circle r={radius(place)} /><DeviceIcon type={devices.get(place.id)?.type} x={-radius(place) * 0.56} y={-radius(place) * 0.56} width={radius(place) * 1.12} height={radius(place) * 1.12} />
             </g>
           ))}
         </svg>
       </div>
       <aside className="plan-side">
-        <div className="row"><button type="button" onClick={create}><Plus />Cômodo</button><button type="button" className="primary" disabled={saving} onClick={save}>{saving ? 'Salvando…' : 'Salvar planta'}</button></div>
+        <div className="row"><button type="button" onClick={create}><Plus />Cômodo</button><button type="button" onClick={tidy} disabled={!plan.places.some(place => place.roomId)}><Wand2 />Arrumar</button><button type="button" className="primary" disabled={saving} onClick={save}>{saving ? 'Salvando…' : 'Salvar planta'}</button></div>
         {room ? (
           <section className="stack">
             <h2>{room.name || 'Cômodo'}</h2>
