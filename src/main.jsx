@@ -111,7 +111,7 @@ function App({ expired }) {
               <CommandBar run={run} />
               {home.scenes.length > 0 && <div className="chips">{home.scenes.map(scene => <button type="button" key={scene.id} onClick={() => run(post(`/scenes/${scene.id}/run`), scene.name)}><Play />{scene.name}</button>)}</div>}
               {groups.map(([name, items]) => <section key={name}><h2>{name}</h2><ul>{items.map(device => <DeviceRow key={device.id} device={device} open={open} toggle={toggle} />)}</ul></section>)}
-              {!visible.length && <div className="stack"><p className="hint">Nenhum aparelho ainda. Conecte a Tuya e a Samsung.</p><button type="button" onClick={() => setView('settings')}>Abrir Ajustes</button></div>}
+              {!visible.length && <div className="stack"><p className="hint">Nenhum aparelho ainda. Conecte a Tuya e a TV Samsung.</p><button type="button" onClick={() => setView('settings')}>Abrir Ajustes</button></div>}
             </aside>
           </div>}
           {view === 'scenes' && <Scenes home={{ ...home, devices }} notify={notify} run={run} />}
