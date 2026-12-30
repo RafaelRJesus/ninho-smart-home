@@ -1,9 +1,10 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { House, PenLine, Play, Send, Settings as SettingsIcon, Workflow } from 'lucide-react';
+import { House, PenLine, Play, Power, Send, Settings as SettingsIcon, Workflow, X } from 'lucide-react';
 import { api, post } from './api.js';
 import { DeviceIcon, describeState } from './device.jsx';
 import { DevicePanel } from './DevicePanel.jsx';
+import { toUnits } from './units.js';
 import { Scenes } from './Scenes.jsx';
 import { Settings } from './Settings.jsx';
 import './styles.css';
@@ -35,9 +36,23 @@ function DeviceRow({ device, open, toggle }) {
   const { state, caps } = device;
   return (
     <li className="device" data-on={Boolean(state.online && state.power)} data-offline={!state.online}>
-      <button type="button" className="device-name" onClick={() => open(device)}><DeviceIcon type={device.type} /><span><b>{device.name}</b><small>{describeState(device)}</small></span></button>
+      <button type="button" className="device-name" onClick={() => open(device)}><DeviceIcon type={device.type} /><span><b>{device.name}</b><small>{device.summary || describeState(device)}</small></span></button>
       {caps.includes('power') && <button type="button" role="switch" className="switch" aria-checked={Boolean(state.power)} aria-label={device.name} disabled={!state.online || device.busy} onClick={() => toggle(device)}><i /></button>}
     </li>
+  );
+}
+
+function UnitPanel({ unit, open, toggle, toggleAll, close }) {
+  return (
+    <section className="device-panel" aria-label={unit.name}>
+      <header>
+        <DeviceIcon type={unit.type} />
+        <div><h2>{unit.name}</h2><small>{unit.summary}</small></div>
+        <button type="button" className="icon" aria-label="Fechar" onClick={close}><X /></button>
+      </header>
+      <button type="button" className="power" data-on={Boolean(unit.state.power)} disabled={!unit.state.online} onClick={() => toggleAll(unit)}><Power />{unit.state.power ? 'Desligar tudo' : 'Ligar tudo'}</button>
+      <ul className="outlets">{unit.outlets.map(outlet => <DeviceRow key={outlet.id} device={outlet} open={open} toggle={toggle} />)}</ul>
+    </section>
   );
 }
 
@@ -86,16 +101,22 @@ function App({ expired }) {
     setPending(({ [device.id]: _done, ...rest }) => rest);
   };
   const toggle = device => command(device, { power: !device.state.power });
-  const open = device => { setSelectedId(device.id); setView('home'); };
+  const toggleUnit = unit => (unit.multi ? Promise.all(unit.outlets.map(outlet => command(outlet, { power: !unit.state.power }))) : toggle(unit.outlets[0]));
+  const open = item => { setSelectedId(item.id); setView('home'); };
   const run = (promise, name) => promise.then(result => notify(result.reply || (result.failed.length ? `Sem resposta de: ${result.failed.join(', ')}.` : `Cena "${name}" executada.`))).catch(error => notify(error.message));
-  const tap = device => {
-    if (device.busy) return;
-    if (['light', 'plug'].includes(device.type) && device.state.online && device.caps.includes('power')) toggle(device); else open(device);
+  const tap = unit => {
+    if (unit.busy) return;
+    if (unit.multi) open(unit);
+    else if (['light', 'plug', 'usb', 'usbc', 'switch'].includes(unit.type) && unit.state.online && unit.caps.includes('power')) toggle(unit.outlets[0]);
+    else open(unit);
   };
 
   const visible = devices.filter(device => !device.hidden);
-  const selected = devices.find(device => device.id === selectedId);
-  const groups = [...home.rooms.map(room => [room.name, visible.filter(device => device.roomId === room.id)]), [home.rooms.length ? 'Sem lugar na planta' : 'Aparelhos', visible.filter(device => !device.roomId)]].filter(([, items]) => items.length);
+  const units = toUnits(visible);
+  const unitOf = device => units.find(unit => unit.outlets.some(outlet => outlet.id === device.id));
+  const selectedUnit = units.find(unit => unit.id === selectedId && unit.multi);
+  const selectedDevice = !selectedUnit && devices.find(device => device.id === selectedId);
+  const groups = [...home.rooms.map(room => [room.name, units.filter(unit => unit.roomId === room.id)]), [home.rooms.length ? 'Sem lugar na planta' : 'Aparelhos', units.filter(unit => !unit.roomId)]].filter(([, items]) => items.length);
 
   return (
     <div className="app">
@@ -104,13 +125,14 @@ function App({ expired }) {
         {!live && <p className="offline" role="status">Reconectando ao servidor…</p>}
         <Suspense fallback={<p className="notice hint">Carregando…</p>}>
           {view === 'home' && <div className="home">
-            {home.rooms.length ? <House3D rooms={home.rooms} devices={devices} selectedId={selectedId} onTap={tap} />
+            {home.rooms.length ? <House3D rooms={home.rooms} devices={units} selectedId={selectedId} onTap={tap} />
               : <div className="notice"><h1>Monte a planta da casa</h1><p className="hint">Desenhe os cômodos com as medidas em metros para o mapa 3D aparecer aqui.</p><button type="button" className="primary" onClick={() => setView('plan')}>Desenhar planta</button></div>}
             <aside className="side">
-              {selected && <DevicePanel key={selected.id} device={selected} command={command} notify={notify} close={() => setSelectedId(null)} />}
+              {selectedUnit && <UnitPanel key={selectedUnit.id} unit={selectedUnit} open={open} toggle={toggle} toggleAll={toggleUnit} close={() => setSelectedId(null)} />}
+              {selectedDevice && <DevicePanel key={selectedDevice.id} device={selectedDevice} command={command} notify={notify} close={() => setSelectedId(null)} back={unitOf(selectedDevice)?.multi ? () => setSelectedId(unitOf(selectedDevice).id) : undefined} />}
               <CommandBar run={run} />
               {home.scenes.length > 0 && <div className="chips">{home.scenes.map(scene => <button type="button" key={scene.id} onClick={() => run(post(`/scenes/${scene.id}/run`), scene.name)}><Play />{scene.name}</button>)}</div>}
-              {groups.map(([name, items]) => <section key={name}><h2>{name}</h2><ul>{items.map(device => <DeviceRow key={device.id} device={device} open={open} toggle={toggle} />)}</ul></section>)}
+              {groups.map(([name, items]) => <section key={name}><h2>{name}</h2><ul>{items.map(unit => <DeviceRow key={unit.id} device={unit} open={open} toggle={toggleUnit} />)}</ul></section>)}
               {!visible.length && <div className="stack"><p className="hint">Nenhum aparelho ainda. Conecte a Tuya e a TV Samsung.</p><button type="button" onClick={() => setView('settings')}>Abrir Ajustes</button></div>}
             </aside>
           </div>}

@@ -4,13 +4,13 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { DeviceIcon, describeState } from './device.jsx';
 
 const WALL = 0.9;
-const HEIGHT = { light: 1.5, ac: 1.25, tv: 0.9, switch: 1.05, plug: 0.5, usb: 0.5, usbc: 0.5 };
+const HEIGHT = { light: 1.5, ac: 1.25, tv: 0.9, switch: 1.05, plug: 0.5, usb: 0.5, usbc: 0.5, outlet: 0.5 };
 const wallHeight = type => HEIGHT[type] ?? 0.5;
 const FLOOR_OFF = new Color('#24433c');
 const FLOOR_ON = new Color('#e0a644');
 const box = new BoxGeometry(1, 1, 1);
 const ball = new SphereGeometry(0.11, 16, 12);
-const SHAPES = { ac: [0.9, 0.24, 0.2], tv: [1.1, 0.6, 0.07], switch: [0.22, 0.3, 0.06], plug: [0.16, 0.16, 0.16], usb: [0.16, 0.16, 0.16], usbc: [0.16, 0.16, 0.16] };
+const SHAPES = { ac: [0.9, 0.24, 0.2], tv: [1.1, 0.6, 0.07], switch: [0.22, 0.3, 0.06], plug: [0.16, 0.16, 0.16], usb: [0.16, 0.16, 0.16], usbc: [0.16, 0.16, 0.16], outlet: [0.22, 0.16, 0.22] };
 
 function addBox(group, material, [w, h, d], [x, y, z]) {
   const mesh = new Mesh(box, material);
@@ -187,6 +187,7 @@ export default function House3D({ rooms, devices, selectedId, onTap }) {
             aria-label={`${device.name}: ${describeState(device)}`} onClick={() => onTap(device)}
           >
             <DeviceIcon type={device.type} size={Math.round(sizeFor(device.roomId) * 0.5)} />
+            {device.count > 1 && <small className="count">{device.count}</small>}
           </button>
         ))}
       </div>

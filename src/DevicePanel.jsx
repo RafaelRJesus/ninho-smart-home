@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Minus, Pencil, Plus, Power, Volume2, VolumeX, X } from 'lucide-react';
+import { ChevronLeft, Minus, Pencil, Plus, Power, Volume2, VolumeX, X } from 'lucide-react';
 import { api } from './api.js';
 import { TvRemote } from './TvRemote.jsx';
 import { DeviceIcon, MODES, TYPES, describeState } from './device.jsx';
@@ -55,7 +55,7 @@ function Edit({ device, done, notify }) {
   );
 }
 
-export function DevicePanel({ device, command, close, notify }) {
+export function DevicePanel({ device, command, close, notify, back }) {
   const [editing, setEditing] = useState(false);
   const { caps, state } = device;
   const send = controls => command(device, controls);
@@ -64,6 +64,7 @@ export function DevicePanel({ device, command, close, notify }) {
   return (
     <section className="device-panel" aria-label={device.name}>
       <header>
+        {back && <button type="button" className="icon" aria-label="Voltar" onClick={back}><ChevronLeft /></button>}
         <DeviceIcon type={device.type} />
         <div><h2>{device.name}</h2><small>{[device.room, describeState(device)].filter(Boolean).join(' · ')}</small></div>
         <button type="button" className="icon" aria-label="Editar aparelho" onClick={() => setEditing(!editing)}><Pencil /></button>
