@@ -142,3 +142,14 @@ test('junta os aparelhos de duas contas e desconecta uma sem afetar a outra', as
   assert.deepEqual(store.data.smartLife.map(session => session.id), ['u1']);
   await agent.post('/api/devices/tuya:dev1/command').send({ power: false }).expect(200);
 });
+
+test('esquece o aparelho que saiu da conta', async t => {
+  const { cloud, store, driver, agent } = await setup(t);
+  cloud.scanned = true;
+  await agent.post('/api/smart-life').send({ userCode: 'Abc123' }).expect(200);
+  await agent.get('/api/smart-life').expect(200);
+  store.data.tuya.antigo = { key: '0123456789abcdef', props: [] };
+  await agent.post('/api/sync').expect(200);
+  assert.equal(store.data.tuya.antigo, undefined);
+  assert.equal(driver.status.total, 1);
+});

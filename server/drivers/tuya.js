@@ -39,6 +39,11 @@ export class TuyaDriver {
         if (previous && previous.key !== key) this.close(item.id); // chave muda quando o aparelho é pareado de novo
         devices.push(...described);
       }
+      const found = new Set(devices.map(device => device.externalId));
+      for (const id of Object.keys(this.known).filter(known => !found.has(known))) {
+        this.close(id);
+        delete this.known[id];
+      }
       this.error = null;
       return devices;
     } catch (error) {
