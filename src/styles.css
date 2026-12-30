@@ -158,3 +158,9 @@ legend { color: var(--muted); font-size: .9rem; margin-bottom: 4px; padding: 0; 
 .device-panel .outlets { margin-top: 10px; }
 
 .camera-view img { width: 100%; border-radius: 12px; display: block; background: #000; min-height: 120px; }
+
+.room-chip { pointer-events: auto; display: grid; gap: 1px; justify-items: center; padding: 6px 12px; border-radius: 14px; background: #12221eef; border: 1.5px solid var(--mint); color: var(--text); white-space: nowrap; box-shadow: 0 6px 16px #0007; }
+.room-chip b { font-size: .82rem; font-weight: 600; }
+.room-chip small { color: var(--mint); font-size: .7rem; }
+.focus-clear { position: absolute; left: 12px; top: 12px; background: #12221ecc; }
+.summary { padding: 10px 12px; border-radius: 12px; background: var(--surface); color: var(--muted); font-size: .82rem; margin: 0; }

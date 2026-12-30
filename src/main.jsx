@@ -117,6 +117,10 @@ function App({ expired }) {
   const selectedUnit = units.find(unit => unit.id === selectedId && unit.multi);
   const selectedDevice = !selectedUnit && devices.find(device => device.id === selectedId);
   const groups = [...home.rooms.map(room => [room.name, units.filter(unit => unit.roomId === room.id)]), [home.rooms.length ? 'Sem lugar na planta' : 'Aparelhos', units.filter(unit => !unit.roomId)]].filter(([, items]) => items.length);
+  const lightsOn = visible.filter(device => device.type === 'light' && device.state.online && device.state.power).length;
+  const poweredOn = visible.filter(device => device.type !== 'light' && device.caps.includes('power') && device.state.online && device.state.power).length;
+  const online = visible.filter(device => device.state.online).length;
+  const summary = `${lightsOn} ${lightsOn === 1 ? 'luz acesa' : 'luzes acesas'} · ${poweredOn} ${poweredOn === 1 ? 'ligado' : 'ligados'} · ${online}/${visible.length} conectados`;
 
   return (
     <div className="app">
@@ -128,6 +132,7 @@ function App({ expired }) {
             {home.rooms.length ? <House3D rooms={home.rooms} devices={units} selectedId={selectedId} onTap={tap} />
               : <div className="notice"><h1>Monte a planta da casa</h1><p className="hint">Desenhe os cômodos com as medidas em metros para o mapa 3D aparecer aqui.</p><button type="button" className="primary" onClick={() => setView('plan')}>Desenhar planta</button></div>}
             <aside className="side">
+              {visible.length > 0 && <p className="summary">{summary}</p>}
               {selectedUnit && <UnitPanel key={selectedUnit.id} unit={selectedUnit} open={open} toggle={toggle} toggleAll={toggleUnit} close={() => setSelectedId(null)} />}
               {selectedDevice && <DevicePanel key={selectedDevice.id} device={selectedDevice} command={command} notify={notify} close={() => setSelectedId(null)} back={unitOf(selectedDevice)?.multi ? () => setSelectedId(unitOf(selectedDevice).id) : undefined} />}
               <CommandBar run={run} />
