@@ -126,6 +126,30 @@ function Cameras({ status, notify }) {
   );
 }
 
+function Screen() {
+  const [theme, setTheme] = useState(() => { try { return localStorage.getItem('ninho-theme') || 'auto'; } catch { return 'auto'; } });
+  const [panel, setPanel] = useState(() => { try { return localStorage.getItem('ninho-panel') === 'on'; } catch { return false; } });
+  const chooseTheme = value => {
+    setTheme(value);
+    const root = document.documentElement;
+    try { localStorage.setItem('ninho-theme', value); } catch { /* ignore */ }
+    if (value === 'auto') delete root.dataset.theme; else root.dataset.theme = value;
+  };
+  const togglePanel = on => {
+    setPanel(on);
+    const root = document.documentElement;
+    try { localStorage.setItem('ninho-panel', on ? 'on' : 'off'); } catch { /* ignore */ }
+    if (on) { root.dataset.panel = 'on'; document.documentElement.requestFullscreen?.().catch(() => {}); } else { delete root.dataset.panel; if (document.fullscreenElement) document.exitFullscreen(); }
+  };
+  return (
+    <section className="card stack">
+      <h2>Tela</h2>
+      <label>Tema<select value={theme} onChange={event => chooseTheme(event.target.value)}><option value="auto">Automático (segue o sistema)</option><option value="dark">Escuro</option><option value="light">Claro</option></select></label>
+      <label className="check"><input type="checkbox" checked={panel} onChange={event => togglePanel(event.target.checked)} />Modo painel de parede (tela cheia, botões maiores)</label>
+    </section>
+  );
+}
+
 export function Settings({ home, notify, open, logout }) {
   const [busy, setBusy] = useState(false);
   const { tuya, samsung, camera, demo } = home.integrations;
@@ -143,6 +167,7 @@ export function Settings({ home, notify, open, logout }) {
       {tuya && <Tuya status={tuya} notify={notify} synced={synced} />}
       {samsung && <SamsungTv status={samsung} notify={notify} />}
       {camera && <Cameras status={camera} notify={notify} />}
+      <Screen />
       {hidden.length > 0 && <section className="card stack"><h2>Aparelhos escondidos</h2>{hidden.map(device => <button type="button" key={device.id} onClick={() => open(device)}>{device.name}</button>)}</section>}
       <section className="card stack"><h2>Rede</h2>
         <label className="check"><input type="checkbox" checked={Boolean(home.localOnly)} onChange={async event => { try { await api('/network', { method: 'PATCH', body: { localOnly: event.target.checked } }); } catch (error) { notify(error.message); } }} />Só pela rede de casa (sem internet)</label>

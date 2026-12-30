@@ -9,6 +9,13 @@ import { Scenes } from './Scenes.jsx';
 import { Settings } from './Settings.jsx';
 import './styles.css';
 
+try {
+  const root = document.documentElement;
+  const theme = localStorage.getItem('ninho-theme');
+  if (theme === 'light' || theme === 'dark') root.dataset.theme = theme;
+  if (localStorage.getItem('ninho-panel') === 'on') root.dataset.panel = 'on';
+} catch { /* localStorage indisponível */ }
+
 const House3D = lazy(() => import('./House3D.jsx'));
 const PlanEditor = lazy(() => import('./PlanEditor.jsx'));
 const VIEWS = [['home', 'Casa', House], ['scenes', 'Cenas', Workflow], ['plan', 'Planta', PenLine], ['settings', 'Ajustes', SettingsIcon]];
