@@ -47,6 +47,7 @@ export function createApp({ store, home }) {
   api.get('/devices/:id/apps', async (req, res) => res.json(await home.apps(req.params.id)));
   api.patch('/devices/:id', (req, res) => { home.updateDevice(req.params.id, req.body); res.json({ ok: true }); });
   api.put('/plan', (req, res) => { home.savePlan(req.body); res.json({ ok: true }); });
+  api.patch('/network', (req, res) => { home.setNetwork(req.body); res.json({ ok: true }); });
   api.post('/scenes', (req, res) => res.status(201).json(home.saveScene(req.body)));
   api.put('/scenes/:id', (req, res) => res.json(home.saveScene(req.body, req.params.id)));
   api.delete('/scenes/:id', (req, res) => { home.deleteScene(req.params.id); res.json({ ok: true }); });

@@ -57,6 +57,7 @@ export class Home extends EventEmitter {
         id, provider, externalId: externalId || null, name, type, caps, roomId, room: rooms.get(roomId) || null, x, y, wall: wall || null, hidden, state: this.states.get(id) || { online: false },
       })),
       scenes: this.data.scenes,
+      localOnly: Boolean(this.data.localOnly),
       integrations: Object.fromEntries(Object.entries(this.drivers).map(([id, driver]) => [id, driver.status])),
     };
   }
@@ -157,6 +158,11 @@ export class Home extends EventEmitter {
     const result = await this.runAll(targets.map(device => ({ deviceId: device.id, controls })));
     const names = targets.length <= 2 ? targets.map(device => device.name).join(' e ') : `${result.done} aparelhos`;
     return { ...result, reply: result.failed.length ? `Sem resposta de: ${result.failed.join(', ')}.` : `Pronto: ${names}.` };
+  }
+
+  setNetwork(input = {}) {
+    if (input.localOnly !== undefined) this.data.localOnly = Boolean(input.localOnly);
+    this.changed();
   }
 
   updateDevice(id, input = {}) {

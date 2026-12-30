@@ -100,3 +100,15 @@ test('marca como sem conexão quando o aparelho local cai', async t => {
   device.close();
   await until(() => home.states.get('tuya:abc:switch_1').online === false);
 });
+
+test('modo só rede local não usa a nuvem como reserva', async t => {
+  const sent = [];
+  const { home, driver } = setup(1, sent); // porta 1: não conecta local
+  driver.store.data.localOnly = true;
+  t.after(() => home.stop());
+  home.start();
+  await home.sync(); // descobrir ainda usa a nuvem (ação explícita)
+  await home.command('tuya:abc:switch_3', { power: true }).then(() => { throw new Error('devia falhar'); }, () => {});
+  assert.deepEqual(sent, [], 'não enviou pela nuvem');
+  assert.equal(driver.status.localOnly, true);
+});

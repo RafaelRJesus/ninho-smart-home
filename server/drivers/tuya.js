@@ -21,7 +21,7 @@ export class TuyaDriver {
   get known() { return this.store.data.tuya; }
 
   get status() {
-    return { configured: Boolean(this.cloud), accounts: this.smartLife?.summary || [], error: this.error, local: [...this.links.values()].filter(link => link.online).length, total: Object.keys(this.known).length };
+    return { configured: Boolean(this.cloud), localOnly: Boolean(this.store.data.localOnly), accounts: this.smartLife?.summary || [], error: this.store.data.localOnly ? null : this.error, local: [...this.links.values()].filter(link => link.online).length, total: Object.keys(this.known).length };
   }
 
   /** Lê a conta na nuvem e guarda chaves e DPs. Depois disso, a casa funciona mesmo sem internet. */
@@ -119,7 +119,7 @@ export class TuyaDriver {
 
   async pollCloud() {
     const ids = Object.keys(this.known).filter(id => !this.links.get(id)?.online);
-    if (!this.cloud || !ids.length) return;
+    if (this.store.data.localOnly || !this.cloud || !ids.length) return;
     try {
       for (const [id, { online, values }] of await this.cloud.states(ids)) {
         if (this.links.get(id)?.online || !this.known[id]) continue;
@@ -141,6 +141,7 @@ export class TuyaDriver {
         return;
       } catch { /* a rede local falhou: tenta pela nuvem */ }
     }
+    if (this.store.data.localOnly) throw new Error('Aparelho fora da rede de casa (modo só rede local ligado).');
     if (!this.cloud) throw new Error('Aparelho fora da rede local e nuvem Tuya não configurada.');
     await this.cloud.send(device.externalId, commands.map(({ code, value }) => ({ code, value })));
   }
