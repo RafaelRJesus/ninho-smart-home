@@ -77,7 +77,15 @@ export class TuyaCloud {
     }
   }
 
-  status(deviceId) { return this.request('GET', `/v1.0/devices/${deviceId}/status`); }
+  async states(ids) {
+    const states = new Map();
+    for (const id of ids) {
+      const { online } = await this.request('GET', `/v1.0/devices/${id}`);
+      const status = await this.request('GET', `/v1.0/devices/${id}/status`);
+      states.set(id, { online: online !== false, values: Object.fromEntries(status.map(item => [item.code, item.value])) });
+    }
+    return states;
+  }
 
   send(deviceId, commands) { return this.request('POST', `/v1.0/devices/${deviceId}/commands`, { commands }); }
 }

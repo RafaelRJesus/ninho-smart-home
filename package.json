@@ -21,6 +21,7 @@
     "@vitejs/plugin-react": "6.0.3",
     "express": "5.2.1",
     "lucide-react": "1.24.0",
+    "qrcode-generator": "2.0.4",
     "react": "19.2.7",
     "react-dom": "19.2.7",
     "three": "0.188.0",

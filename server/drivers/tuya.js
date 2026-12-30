@@ -5,18 +5,23 @@ import { decode, describe, encode } from './tuya-map.js';
 const RECONNECT_MS = 15_000;
 const CLOUD_POLL_MS = 5 * 60_000; // a cota gratuita da Tuya é mensal: a nuvem é consultada com calma
 
+const explain = ({ message }) => (/subscription has expired/i.test(message) ? 'O período gratuito do projeto na Tuya venceu. Entre com o Smart Life aqui embaixo.' : message);
+
 /** Tuya/Ekaza: fala direto com o aparelho pela rede de casa e usa a nuvem só como reserva. */
 export class TuyaDriver {
-  constructor({ cloud, store, connect = options => new TuyAPI(options), listen = listenForDevices }) {
-    Object.assign(this, { cloud, store, connect, listen });
+  constructor({ cloud: project = null, smartLife = null, store, connect = options => new TuyAPI(options), listen = listenForDevices }) {
+    Object.assign(this, { project, smartLife, store, connect, listen });
     this.links = new Map(); // id Tuya -> { api, online }
     this.error = null;
   }
 
+  /** O Smart Life tem preferência; o projeto de desenvolvedor (.env) é opcional. */
+  get cloud() { return this.smartLife?.linked ? this.smartLife : this.project; }
+
   get known() { return this.store.data.tuya; }
 
   get status() {
-    return { configured: Boolean(this.cloud), error: this.error, local: [...this.links.values()].filter(link => link.online).length, total: Object.keys(this.known).length };
+    return { configured: Boolean(this.cloud), smartLife: Boolean(this.smartLife?.linked), error: this.error, local: [...this.links.values()].filter(link => link.online).length, total: Object.keys(this.known).length };
   }
 
   /** Lê a conta na nuvem e guarda chaves e DPs. Depois disso, a casa funciona mesmo sem internet. */
@@ -37,8 +42,8 @@ export class TuyaDriver {
       this.error = null;
       return devices;
     } catch (error) {
-      this.error = error.message;
-      throw error;
+      this.error = explain(error);
+      throw new Error(this.error, { cause: error });
     }
   }
 
@@ -108,18 +113,16 @@ export class TuyaDriver {
   publish(id, state) { for (const device of this.devicesOf(id)) this.onState(device.id, state); }
 
   async pollCloud() {
-    if (!this.cloud) return;
-    for (const id of Object.keys(this.known)) {
-      if (this.links.get(id)?.online) continue;
-      try {
-        const [info, status] = [await this.cloud.request('GET', `/v1.0/devices/${id}`), await this.cloud.status(id)];
-        if (this.links.get(id)?.online) continue;
-        const values = Object.fromEntries(status.map(item => [item.code, item.value]));
-        for (const device of this.devicesOf(id)) this.onState(device.id, { online: info.online !== false, via: 'nuvem', ...decode(device, values, this.known[id].props) });
-        this.error = null;
-      } catch (error) {
-        this.error = error.message;
+    const ids = Object.keys(this.known).filter(id => !this.links.get(id)?.online);
+    if (!this.cloud || !ids.length) return;
+    try {
+      for (const [id, { online, values }] of await this.cloud.states(ids)) {
+        if (this.links.get(id)?.online || !this.known[id]) continue;
+        for (const device of this.devicesOf(id)) this.onState?.(device.id, { online, via: 'nuvem', ...decode(device, values, this.known[id].props) });
       }
+      this.error = null;
+    } catch (error) {
+      this.error = explain(error);
     }
   }
 
@@ -127,7 +130,7 @@ export class TuyaDriver {
     const { props } = this.known[device.externalId];
     const commands = encode(device, controls, props);
     const link = this.links.get(device.externalId);
-    if (link?.online) {
+    if (link?.online && commands.every(({ dp }) => dp)) {
       try {
         await link.api.set({ multiple: true, data: Object.fromEntries(commands.map(({ dp, value }) => [dp, value])) });
         return;

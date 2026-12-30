@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
+import qrcode from 'qrcode-generator';
 import { Auth } from './auth.js';
 import { AppError } from './errors.js';
 
@@ -50,6 +51,17 @@ export function createApp({ store, home }) {
   api.put('/scenes/:id', (req, res) => res.json(home.saveScene(req.body, req.params.id)));
   api.delete('/scenes/:id', (req, res) => { home.deleteScene(req.params.id); res.json({ ok: true }); });
   api.post('/scenes/:id/run', async (req, res) => res.json(await home.runScene(req.params.id)));
+  const smartLife = home.drivers.tuya?.smartLife;
+  if (smartLife) {
+    api.post('/smart-life', async (req, res) => {
+      const code = qrcode(0, 'M');
+      code.addData(await smartLife.askLogin(req.body?.userCode));
+      code.make();
+      res.json({ image: code.createDataURL(6, 24) });
+    });
+    api.get('/smart-life', async (_req, res) => res.json({ linked: await smartLife.checkLogin() }));
+    api.delete('/smart-life', (_req, res) => { smartLife.forget(); home.changed(); res.json({ ok: true }); });
+  }
   if (home.drivers.samsung) {
     api.get('/samsung/tvs', async (_req, res) => res.json(await home.drivers.samsung.find()));
     api.post('/samsung/tvs', async (req, res) => { await home.drivers.samsung.pair(req.body?.ip); await home.sync(); res.status(201).json({ ok: true }); });

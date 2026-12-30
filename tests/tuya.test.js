@@ -54,8 +54,7 @@ function setup(port, sent = []) {
   const cloud = {
     listDevices: async () => [{ id: 'abc', name: 'Interruptor', category: 'kg', localKey: KEY }],
     properties: async () => gangs,
-    request: async () => ({ online: true }),
-    status: async () => [{ code: 'switch_1', value: false }, { code: 'switch_2', value: true }],
+    states: async ids => new Map(ids.map(id => [id, { online: true, values: { switch_1: false, switch_2: true } }])),
     send: async (id, commands) => { sent.push([id, commands]); },
   };
   const driver = new TuyaDriver({ cloud, store, connect: options => new TuyAPI({ ...options, port }), listen: found => { announce = found; return () => {}; } });

@@ -2,6 +2,7 @@ import os from 'node:os';
 import { createApp } from './app.js';
 import { DemoDriver } from './drivers/demo.js';
 import { SamsungDriver } from './drivers/samsung.js';
+import { SmartLife } from './drivers/smart-life.js';
 import { TuyaCloud } from './drivers/tuya-cloud.js';
 import { TuyaDriver } from './drivers/tuya.js';
 import { Home } from './home.js';
@@ -20,7 +21,7 @@ if (demo) {
   const cloud = env.TUYA_ACCESS_ID && env.TUYA_ACCESS_SECRET
     ? new TuyaCloud({ accessId: env.TUYA_ACCESS_ID, accessSecret: env.TUYA_ACCESS_SECRET, region: env.TUYA_REGION || 'us' })
     : null;
-  drivers.tuya = new TuyaDriver({ cloud, store });
+  drivers.tuya = new TuyaDriver({ cloud, smartLife: new SmartLife({ store }), store });
   drivers.samsung = new SamsungDriver({ store });
 }
 
