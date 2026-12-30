@@ -71,6 +71,7 @@ export function DevicePanel({ device, command, close, notify, back }) {
         <button type="button" className="icon" aria-label="Fechar" onClick={close}><X /></button>
       </header>
       {editing ? <Edit device={device} notify={notify} done={() => setEditing(false)} /> : <>
+        {device.provider === 'camera' && <div className="camera-view"><img alt={device.name} src={`/api/cameras/${encodeURIComponent(device.externalId)}/stream?reload=${Date.now()}`} /></div>}
         {caps.includes('power') && <button type="button" className="power" data-on={Boolean(state.power)} disabled={disabled || device.busy} onClick={() => send({ power: !state.power })}><Power />{state.power ? 'Desligar' : 'Ligar'}</button>}
         {caps.includes('temperature') && <Temperature value={state.temperature} ambient={state.ambient} disabled={disabled} onCommit={temperature => send({ temperature })} />}
         {caps.includes('mode') && state.modes?.length > 0 && <div className="segments" role="group" aria-label="Modo">{state.modes.map(mode => <button type="button" key={mode} aria-pressed={state.mode === mode} disabled={disabled} onClick={() => send({ mode })}>{MODES[mode] || mode}</button>)}</div>}

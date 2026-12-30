@@ -96,9 +96,39 @@ function SamsungTv({ status, notify }) {
   );
 }
 
+function Cameras({ status, notify }) {
+  const [form, setForm] = useState({ name: '', ip: '', key: '', stream: 'sub' });
+  const [busy, setBusy] = useState(false);
+  const add = async event => {
+    event.preventDefault();
+    setBusy(true);
+    try { await post('/cameras', form); setForm({ name: '', ip: '', key: '', stream: 'sub' }); } catch (error) { notify(error.message); }
+    setBusy(false);
+  };
+  const remove = async cam => {
+    if (!window.confirm(`Remover a câmera ${cam.name}?`)) return;
+    try { await api(`/cameras/${encodeURIComponent(cam.id)}`, { method: 'DELETE' }); } catch (error) { notify(error.message); }
+  };
+  return (
+    <section className="card stack">
+      <h2>Câmeras</h2>
+      {!status.ffmpeg && <Status ok={false}>Para ver as câmeras, instale o ffmpeg no computador. No Mac: abra o Terminal e rode brew install ffmpeg, depois reinicie o Ninho.</Status>}
+      {status.cameras.map(cam => <div key={cam.id} className="tv"><span>{cam.name}</span><button type="button" onClick={() => remove(cam)}>Remover</button></div>)}
+      <form className="stack" onSubmit={add}>
+        <label>Nome<input value={form.name} required maxLength="60" placeholder="Câmera da sala" onChange={event => setForm({ ...form, name: event.target.value })} /></label>
+        <label>Endereço IP da câmera<input value={form.ip} required placeholder="192.168.10.50" autoComplete="off" onChange={event => setForm({ ...form, ip: event.target.value })} /></label>
+        <label>Chave de acesso<input type="password" value={form.key} required autoComplete="off" onChange={event => setForm({ ...form, key: event.target.value })} /></label>
+        <label>Qualidade<select value={form.stream} onChange={event => setForm({ ...form, stream: event.target.value })}><option value="sub">Leve (mais fluida)</option><option value="main">Alta</option></select></label>
+        <p className="hint">Usuário admin + a chave de acesso da etiqueta da câmera. No app Mibo, ligue o ONVIF (Configurações, Avançado) e deixe a câmera na mesma rede do Ninho.</p>
+        <button type="submit" className="primary" disabled={busy}>{busy ? 'Adicionando…' : 'Adicionar câmera'}</button>
+      </form>
+    </section>
+  );
+}
+
 export function Settings({ home, notify, open, logout }) {
   const [busy, setBusy] = useState(false);
-  const { tuya, samsung, demo } = home.integrations;
+  const { tuya, samsung, camera, demo } = home.integrations;
   const hidden = home.devices.filter(device => device.hidden);
   const synced = ({ total, errors }) => notify(errors.length ? errors.join(' ') : `${total} ${total === 1 ? 'aparelho encontrado' : 'aparelhos encontrados'}.`);
   const sync = async () => {
@@ -112,6 +142,7 @@ export function Settings({ home, notify, open, logout }) {
       {demo && <section className="card"><h2>Demonstração</h2><Status ok>Aparelhos de mentira. Para usar a casa real, rode npm start.</Status></section>}
       {tuya && <Tuya status={tuya} notify={notify} synced={synced} />}
       {samsung && <SamsungTv status={samsung} notify={notify} />}
+      {camera && <Cameras status={camera} notify={notify} />}
       {hidden.length > 0 && <section className="card stack"><h2>Aparelhos escondidos</h2>{hidden.map(device => <button type="button" key={device.id} onClick={() => open(device)}>{device.name}</button>)}</section>}
       <section className="card stack"><h2>Rede</h2>
         <label className="check"><input type="checkbox" checked={Boolean(home.localOnly)} onChange={async event => { try { await api('/network', { method: 'PATCH', body: { localOnly: event.target.checked } }); } catch (error) { notify(error.message); } }} />Só pela rede de casa (sem internet)</label>
