@@ -93,3 +93,16 @@ test('procurar aparelhos de novo mantém o nome e o lugar escolhidos', async () 
   assert.equal(device.room, 'Sala');
   assert.equal(JSON.stringify(body).includes('hash'), false);
 });
+
+test('aceita tipo USB e guarda a parede do aparelho', async () => {
+  const { agent, store } = await setup();
+  await agent.patch('/api/devices/demo:5').send({ type: 'usb' }).expect(200);
+  await agent.patch('/api/devices/demo:5').send({ type: 'xpto' }).expect(400);
+  const rooms = [{ id: 'sala', name: 'Sala', x: 0, y: 0, w: 6, h: 4 }];
+  await agent.put('/api/plan').send({ rooms, places: [{ id: 'demo:2', roomId: 'sala', x: 3, y: 0.1, wall: 'n' }, { id: 'demo:5', roomId: 'sala', x: 1, y: 2, wall: 'x' }] }).expect(200);
+  const { body } = await agent.get('/api/home').expect(200);
+  assert.equal(body.devices.find(d => d.id === 'demo:5').type, 'usb');
+  assert.equal(body.devices.find(d => d.id === 'demo:2').wall, 'n');
+  assert.equal(body.devices.find(d => d.id === 'demo:5').wall, null);
+  assert.equal(store.data.devices.find(d => d.id === 'demo:2').wall, 'n');
+});
