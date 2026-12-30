@@ -3,7 +3,7 @@ import { EventEmitter } from 'node:events';
 import { AppError } from './errors.js';
 import { parseCommand } from './commands.js';
 
-const TYPES = ['light', 'plug', 'usb', 'usbc', 'switch', 'ac', 'tv'];
+const TYPES = ['light', 'plug', 'usb', 'usbc', 'switch', 'ac', 'tv', 'camera'];
 const WALLS = ['n', 's', 'e', 'w'];
 const NAME_TYPES = [[/\b(usb[-\s]?c|type[-\s]?c|tipo[-\s]?c)\b/i, 'usbc'], [/\busb\b/i, 'usb'], [/interruptor|interrup/i, 'switch']];
 const typeFromName = name => NAME_TYPES.find(([pattern]) => pattern.test(name))?.[1] || null;
@@ -159,6 +159,15 @@ export class Home extends EventEmitter {
     const names = targets.length <= 2 ? targets.map(device => device.name).join(' e ') : `${result.done} aparelhos`;
     return { ...result, reply: result.failed.length ? `Sem resposta de: ${result.failed.join(', ')}.` : `Pronto: ${names}.` };
   }
+
+  camera() {
+    if (!this.drivers.camera) throw new AppError('Câmeras não estão disponíveis aqui.', 400);
+    return this.drivers.camera;
+  }
+
+  async addCamera(input = {}) { const cam = this.camera().add(input); await this.sync(); return cam; }
+  async removeCamera(id) { this.camera().remove(id); await this.sync(); }
+  cameraStream(id, req, res) { this.camera().stream(id, req, res); }
 
   setNetwork(input = {}) {
     if (input.localOnly !== undefined) this.data.localOnly = Boolean(input.localOnly);

@@ -1,6 +1,7 @@
 import os from 'node:os';
 import { createApp } from './app.js';
 import { DemoDriver } from './drivers/demo.js';
+import { CameraDriver } from './drivers/camera.js';
 import { SamsungDriver } from './drivers/samsung.js';
 import { SmartLife } from './drivers/smart-life.js';
 import { TuyaCloud } from './drivers/tuya-cloud.js';
@@ -23,6 +24,7 @@ if (demo) {
     : null;
   drivers.tuya = new TuyaDriver({ cloud, smartLife: new SmartLife({ store }), store });
   drivers.samsung = new SamsungDriver({ store });
+  drivers.camera = new CameraDriver({ store });
 }
 
 const home = new Home({ store, drivers });
