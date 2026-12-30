@@ -5,6 +5,8 @@ import { parseCommand } from './commands.js';
 
 const TYPES = ['light', 'plug', 'usb', 'usbc', 'switch', 'ac', 'tv'];
 const WALLS = ['n', 's', 'e', 'w'];
+const NAME_TYPES = [[/\b(usb[-\s]?c|type[-\s]?c|tipo[-\s]?c)\b/i, 'usbc'], [/\busb\b/i, 'usb'], [/interruptor|interrup/i, 'switch']];
+const typeFromName = name => NAME_TYPES.find(([pattern]) => pattern.test(name))?.[1] || null;
 const LIMITS = { brightness: [0, 100], volume: [0, 100], temperature: [16, 30] };
 const text = (value, label, max = 40) => {
   const clean = String(value ?? '').trim();
@@ -164,6 +166,10 @@ export class Home extends EventEmitter {
     if (input.type !== undefined) {
       if (!TYPES.includes(input.type)) throw new AppError('Tipo de aparelho inválido.');
       patch.type = input.type;
+    } else if (patch.name && device.type === 'plug') {
+      // A Tuya não diz o que é cada saída; deduz pelo nome que a pessoa deu.
+      const guessed = typeFromName(patch.name);
+      if (guessed) patch.type = guessed;
     }
     if (input.hidden !== undefined) patch.hidden = Boolean(input.hidden);
     Object.assign(device, patch);

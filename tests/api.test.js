@@ -106,3 +106,15 @@ test('aceita tipo USB e guarda a parede do aparelho', async () => {
   assert.equal(body.devices.find(d => d.id === 'demo:5').wall, null);
   assert.equal(store.data.devices.find(d => d.id === 'demo:2').wall, 'n');
 });
+
+test('renomear uma saída para USB ou Type-C ajusta o ícone sozinho', async () => {
+  const { agent } = await setup();
+  await agent.patch('/api/devices/demo:5').send({ name: 'Type-C' }).expect(200); // demo:5 é tomada -> usbc
+  await agent.patch('/api/devices/demo:4').send({ type: 'plug' }).expect(200); // vira tomada
+  await agent.patch('/api/devices/demo:4').send({ name: 'USB' }).expect(200); // tomada -> usb
+  await agent.patch('/api/devices/demo:1').send({ name: 'USB lâmpada' }).expect(200); // já é luz: não muda
+  const { body } = await agent.get('/api/home').expect(200);
+  assert.equal(body.devices.find(d => d.id === 'demo:5').type, 'usbc');
+  assert.equal(body.devices.find(d => d.id === 'demo:4').type, 'usb');
+  assert.equal(body.devices.find(d => d.id === 'demo:1').type, 'light');
+});
