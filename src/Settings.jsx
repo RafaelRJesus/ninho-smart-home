@@ -129,6 +129,12 @@ function Cameras({ status, notify }) {
 function Screen() {
   const [theme, setTheme] = useState(() => { try { return localStorage.getItem('ninho-theme') || 'auto'; } catch { return 'auto'; } });
   const [panel, setPanel] = useState(() => { try { return localStorage.getItem('ninho-panel') === 'on'; } catch { return false; } });
+  const [effects, setEffects] = useState(() => { try { return localStorage.getItem('ninho-effects') || 'off'; } catch { return 'off'; } });
+  const chooseEffects = value => {
+    setEffects(value);
+    try { localStorage.setItem('ninho-effects', value); } catch { /* ignore */ }
+    window.dispatchEvent(new CustomEvent('ninho-effects', { detail: value }));
+  };
   const chooseTheme = value => {
     setTheme(value);
     const root = document.documentElement;
@@ -146,6 +152,7 @@ function Screen() {
       <h2>Tela</h2>
       <label>Tema<select value={theme} onChange={event => chooseTheme(event.target.value)}><option value="auto">Automático (segue o sistema)</option><option value="dark">Escuro</option><option value="light">Claro</option></select></label>
       <label className="check"><input type="checkbox" checked={panel} onChange={event => togglePanel(event.target.checked)} />Modo painel de parede (tela cheia, botões maiores)</label>
+      <label>Brilho dos aparelhos no mapa<select value={effects} onChange={event => chooseEffects(event.target.value)}><option value="off">Desligado</option><option value="soft">Suave</option><option value="full">Completo</option></select></label>
     </section>
   );
 }

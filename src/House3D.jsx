@@ -40,7 +40,7 @@ function addBox(group, material, [w, h, d], [x, y, z]) {
 
 /** Cena three.js que só desenha quando algo muda: parada, não gasta bateria nem processador do tablet. */
 class HouseScene {
-  constructor(canvas, onFrame) {
+  constructor(canvas, onFrame, effects = 'off') {
     this.onFrame = onFrame;
     this.renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'low-power' });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.75));
@@ -62,8 +62,8 @@ class HouseScene {
     this.controls.addEventListener('start', () => { this.touched = true; });
     this.wall = new MeshStandardMaterial({ color: '#7fa598', roughness: 0.92, metalness: 0 });
     this.gadgetOff = new MeshStandardMaterial({ color: '#cdddd6', roughness: 0.55, metalness: 0.12 });
-    this.gadgetOn = new MeshStandardMaterial({ color: '#eafff6', emissive: '#4fd6a4', emissiveIntensity: 1.7, roughness: 0.4, metalness: 0.12 });
-    this.bulbOn = new MeshStandardMaterial({ color: '#fff1cf', emissive: '#ffc861', emissiveIntensity: 2.2, roughness: 0.4, metalness: 0 });
+    this.gadgetOn = new MeshStandardMaterial({ color: '#eafff6', emissive: '#4fd6a4', emissiveIntensity: 0.9, roughness: 0.4, metalness: 0.12 });
+    this.bulbOn = new MeshStandardMaterial({ color: '#fff1cf', emissive: '#ffc861', emissiveIntensity: 1.2, roughness: 0.4, metalness: 0 });
     this.blob = new MeshBasicMaterial({ map: blobTexture, transparent: true, depthWrite: false });
     this.slow = 0;
     this.floors = new Map();
@@ -76,6 +76,16 @@ class HouseScene {
     this.bloom = new UnrealBloomPass(new Vector2(1, 1), 0.45, 0.4, 1.0);
     this.composer.addPass(this.bloom);
     this.composer.addPass(new OutputPass());
+    this.setEffects(effects);
+  }
+
+  setEffects(level) {
+    const presets = { off: { on: false }, soft: { on: true, strength: 0.22, radius: 0.3, threshold: 1.05 }, full: { on: true, strength: 0.5, radius: 0.4, threshold: 1.0 } };
+    const preset = presets[level] || presets.off;
+    this.bloom.enabled = preset.on;
+    this.slow = 0;
+    if (preset.on) { this.bloom.strength = preset.strength; this.bloom.radius = preset.radius; this.bloom.threshold = preset.threshold; }
+    this.invalidate();
   }
 
   setRooms(rooms) {
@@ -204,20 +214,24 @@ export default function House3D({ rooms, devices, selectedId, onTap }) {
   useEffect(() => {
     let house;
     try {
+      let level = 'off';
+      try { level = localStorage.getItem('ninho-effects') || 'off'; } catch { /* ignore */ }
       house = new HouseScene(canvas.current, project => {
         for (const element of overlay.current?.children || []) {
           const [x, y] = project(...element.dataset.at.split(',').map(Number));
           element.style.transform = `translate(${x}px, ${y}px) translate(-50%, -50%)`;
         }
-      });
+      }, level);
     } catch {
       setFailed(true);
       return undefined;
     }
     scene.current = house;
+    const onEffects = event => house.setEffects(event.detail);
+    window.addEventListener('ninho-effects', onEffects);
     const observer = new ResizeObserver(([entry]) => house.resize(entry.contentRect.width, entry.contentRect.height));
     observer.observe(stage.current);
-    return () => { observer.disconnect(); house.dispose(); scene.current = null; };
+    return () => { window.removeEventListener('ninho-effects', onEffects); observer.disconnect(); house.dispose(); scene.current = null; };
   }, []);
 
   useEffect(() => { scene.current?.setRooms(JSON.parse(plan)); }, [plan]);
