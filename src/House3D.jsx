@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { AmbientLight, BoxGeometry, Color, DirectionalLight, Group, Mesh, MeshLambertMaterial, PerspectiveCamera, Scene, SphereGeometry, Vector3, WebGLRenderer } from 'three';
+import { ACESFilmicToneMapping, AmbientLight, BoxGeometry, Color, DirectionalLight, Group, Mesh, MeshStandardMaterial, PMREMGenerator, PerspectiveCamera, Scene, SphereGeometry, Vector3, WebGLRenderer } from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { DeviceIcon, describeState } from './device.jsx';
 
 const WALL = 0.9;
@@ -25,9 +26,15 @@ class HouseScene {
     this.onFrame = onFrame;
     this.renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'low-power' });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.75));
+    this.renderer.toneMapping = ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.05;
     this.scene = new Scene();
-    this.scene.add(new AmbientLight('#cfe9df', 1.7));
-    const sun = new DirectionalLight('#ffffff', 1.8);
+    // Reflexo e luz de ambiente gerados em runtime (sem baixar HDRI): dá material "de verdade".
+    const pmrem = new PMREMGenerator(this.renderer);
+    this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.035).texture;
+    pmrem.dispose();
+    this.scene.add(new AmbientLight('#cfe9df', 0.5));
+    const sun = new DirectionalLight('#ffffff', 1.3);
     sun.position.set(-4, 10, 6);
     this.scene.add(sun);
     this.camera = new PerspectiveCamera(32, 1, 0.1, 400);
@@ -35,10 +42,10 @@ class HouseScene {
     this.controls.maxPolarAngle = 1.3;
     this.controls.addEventListener('change', () => this.invalidate());
     this.controls.addEventListener('start', () => { this.touched = true; });
-    this.wall = new MeshLambertMaterial({ color: '#7fa598' });
-    this.gadgetOff = new MeshLambertMaterial({ color: '#c9d8d2' });
-    this.gadgetOn = new MeshLambertMaterial({ color: '#ffffff', emissive: '#4fd6a4', emissiveIntensity: 0.7 });
-    this.bulbOn = new MeshLambertMaterial({ color: '#fff1cf', emissive: '#ffc861', emissiveIntensity: 1 });
+    this.wall = new MeshStandardMaterial({ color: '#7fa598', roughness: 0.92, metalness: 0 });
+    this.gadgetOff = new MeshStandardMaterial({ color: '#cdddd6', roughness: 0.55, metalness: 0.12 });
+    this.gadgetOn = new MeshStandardMaterial({ color: '#eafff6', emissive: '#4fd6a4', emissiveIntensity: 0.9, roughness: 0.4, metalness: 0.12 });
+    this.bulbOn = new MeshStandardMaterial({ color: '#fff1cf', emissive: '#ffc861', emissiveIntensity: 1.2, roughness: 0.4, metalness: 0 });
     this.floors = new Map();
     this.house = new Group();
     this.gadgets = new Group();
@@ -50,7 +57,7 @@ class HouseScene {
     this.floors.forEach(material => material.dispose());
     this.floors.clear();
     for (const { id, x, y, w, h } of rooms) {
-      const material = new MeshLambertMaterial({ color: FLOOR_OFF });
+      const material = new MeshStandardMaterial({ color: FLOOR_OFF, roughness: 0.95, metalness: 0 });
       this.floors.set(id, material);
       const t = 0.07;
       addBox(this.house, material, [w - 0.02, 0.1, h - 0.02], [x + w / 2, -0.05, y + h / 2]);
