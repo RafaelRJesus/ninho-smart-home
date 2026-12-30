@@ -24,7 +24,6 @@ O Ninho precisa rodar em um computador **ligado na mesma rede dos aparelhos**. E
 
 ```bash
 npm install
-cp .env.example .env    # no Windows: copy .env.example .env
 npm start
 ```
 
@@ -32,13 +31,15 @@ O terminal mostra o endereço para abrir no tablet. O primeiro acesso cria o PIN
 
 ### 1. Tuya / Ekaza
 
-1. Em [platform.tuya.com](https://platform.tuya.com/), crie um projeto em **Cloud > Development** com o data center **Western America**.
-2. Em **Devices > Link Tuya App Account**, leia o QR Code com o app Smart Life ou Ekaza.
-3. Copie o Access ID e o Access Secret da aba **Overview** para o `.env` e reinicie o Ninho.
+Os aparelhos precisam estar no app **Smart Life**. O app da Ekaza não é aceito pela Tuya.
 
-Se o app da Ekaza recusar o QR Code, pareie os aparelhos no Smart Life.
+1. No Smart Life, vá em **Eu > engrenagem > Conta e segurança > Código do usuário** e copie o código.
+2. No Ninho, abra **Ajustes**, digite o código e toque em **Gerar QR Code**.
+3. No Smart Life, toque em **+ > Escanear**, leia o QR Code e confirme.
 
-A nuvem é necessária uma vez, para buscar a chave de cada aparelho. Se você parear um aparelho de novo, a chave muda: use **Ajustes > Procurar aparelhos**.
+Não precisa de conta de desenvolvedor nem de assinatura. A internet só é usada para buscar a chave de cada aparelho e como reserva. Ao incluir ou parear um aparelho de novo, use **Ajustes > Procurar aparelhos**.
+
+Esse login usa o registro público do Home Assistant na Tuya, como outros projetos da comunidade. Se um dia a Tuya bloquear, os aparelhos já encontrados continuam funcionando pela rede de casa. A alternativa é um projeto próprio em [platform.tuya.com](https://platform.tuya.com/), com as chaves no `.env`; o período gratuito dele precisa ser renovado.
 
 No Windows, libere o Node.js no firewall para redes privadas. É assim que o Ninho encontra os aparelhos (UDP 6666 e 6667).
 
