@@ -60,7 +60,7 @@ export function createApp({ store, home }) {
       res.json({ image: code.createDataURL(6, 24) });
     });
     api.get('/smart-life', async (_req, res) => res.json({ linked: await smartLife.checkLogin() }));
-    api.delete('/smart-life', (_req, res) => { smartLife.forget(); home.changed(); res.json({ ok: true }); });
+    api.delete('/smart-life/:id', (req, res) => { smartLife.forget(req.params.id); home.changed(); res.json({ ok: true }); });
   }
   if (home.drivers.samsung) {
     api.get('/samsung/tvs', async (_req, res) => res.json(await home.drivers.samsung.find()));

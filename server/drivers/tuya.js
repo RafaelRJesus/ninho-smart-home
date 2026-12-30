@@ -21,7 +21,7 @@ export class TuyaDriver {
   get known() { return this.store.data.tuya; }
 
   get status() {
-    return { configured: Boolean(this.cloud), smartLife: Boolean(this.smartLife?.linked), error: this.error, local: [...this.links.values()].filter(link => link.online).length, total: Object.keys(this.known).length };
+    return { configured: Boolean(this.cloud), accounts: this.smartLife?.summary || [], error: this.error, local: [...this.links.values()].filter(link => link.online).length, total: Object.keys(this.known).length };
   }
 
   /** Lê a conta na nuvem e guarda chaves e DPs. Depois disso, a casa funciona mesmo sem internet. */

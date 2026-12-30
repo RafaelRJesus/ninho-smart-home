@@ -96,10 +96,12 @@ test('comanda pela internet enquanto o aparelho não aparece na rede local', asy
 
 test('renova o acesso vencido uma vez só', async t => {
   const { cloud, store, driver } = await setup(t);
-  store.data.smartLife = { endpoint: 'https://apigw.exemplo.com', access: 'acc-1', refresh: 'ref-1', expiresAt: 0 };
+  store.data.tuya = { dev1: { props: [] } };
+  store.data.smartLife = { endpoint: 'https://apigw.exemplo.com', access: 'acc-1', refresh: 'ref-1', expiresAt: 0 }; // formato antigo
+  driver.smartLife = new SmartLife({ store, http: cloud.http });
   await Promise.all([driver.smartLife.states(['dev1']), driver.smartLife.states(['dev1'])]);
   assert.equal(cloud.renewals, 1);
-  assert.equal(store.data.smartLife.refresh, 'ref-2');
+  assert.equal(store.data.smartLife[0].refresh, 'ref-2');
 });
 
 test('explica código errado e QR Code que não existe mais', async t => {
@@ -107,4 +109,36 @@ test('explica código errado e QR Code que não existe mais', async t => {
   assert.match((await agent.post('/api/smart-life').send({ userCode: 'errado' }).expect(400)).body.error, /recusou/);
   await agent.post('/api/smart-life').send({ userCode: 'a b' }).expect(400);
   await agent.get('/api/smart-life').expect(410);
+});
+
+test('junta os aparelhos de duas contas e desconecta uma sem afetar a outra', async t => {
+  const { cloud, store, home, driver, agent } = await setup(t);
+  const second = fakeCloud();
+  Object.assign(second, { scanned: true, access: 'acc-b', refresh: 'ref-b' });
+  cloud.scanned = true;
+  const login = async (uid, name, source) => {
+    // Cada conta responde por um endereço próprio; o login é o mesmo para as duas.
+    driver.smartLife.http = async (address, options) => {
+      const token = options?.headers?.['X-token'];
+      const target = token ? (token === 'acc-b' ? second : cloud) : source;
+      const response = await target.http(address, options);
+      if (token || options?.method === 'POST') return response;
+      const body = await response.json();
+      return { ...response, json: async () => ({ ...body, result: { ...body.result, uid, username: name } }) };
+    };
+    await agent.post('/api/smart-life').send({ userCode: 'Abc123' }).expect(200);
+    await agent.get('/api/smart-life').expect(200);
+  };
+  await login('u1', 'Smart Life', cloud);
+  await login('u2', 'Ekaza', second);
+  const [first, other] = driver.smartLife.accounts;
+  other.listDevices = async () => [{ id: 'dev2', name: 'Luz do quarto', category: 'kg', local_key: 'fedcba9876543210' }];
+  other.properties = async () => [{ code: 'switch_1', dp: 1, spec: {} }];
+  assert.equal(first.session.name, 'Smart Life');
+  await agent.post('/api/sync').expect(200);
+  assert.deepEqual(home.view().devices.map(device => device.name), ['Tomada da sala', 'Luz do quarto']);
+  assert.deepEqual(home.view().integrations.tuya.accounts, [{ id: 'u1', name: 'Smart Life', devices: 1 }, { id: 'u2', name: 'Ekaza', devices: 1 }]);
+  await agent.delete('/api/smart-life/u2').expect(200);
+  assert.deepEqual(store.data.smartLife.map(session => session.id), ['u1']);
+  await agent.post('/api/devices/tuya:dev1/command').send({ power: false }).expect(200);
 });
