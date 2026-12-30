@@ -165,6 +165,10 @@ export class Home extends EventEmitter {
     return this.drivers.camera;
   }
 
+  hue() { if (!this.drivers.hue) throw new AppError('Hue não está disponível aqui.', 400); return this.drivers.hue; }
+  async pairHue(input = {}) { const status = await this.hue().pair(input.ip); await this.sync(); return status; }
+  async forgetHue() { this.hue().forget(); await this.sync(); }
+
   async addCamera(input = {}) { const cam = this.camera().add(input); await this.sync(); return cam; }
   async removeCamera(id) { this.camera().remove(id); await this.sync(); }
   cameraStream(id, req, res) { this.camera().stream(id, req, res); }

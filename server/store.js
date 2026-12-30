@@ -1,7 +1,7 @@
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
-const empty = () => ({ auth: null, rooms: [], devices: [], scenes: [], tuya: {}, samsung: {}, smartLife: [], cameras: [], localOnly: false });
+const empty = () => ({ auth: null, rooms: [], devices: [], scenes: [], tuya: {}, samsung: {}, smartLife: [], cameras: [], hue: { ip: null, key: null }, localOnly: false });
 
 /** Guarda a casa inteira em um único JSON. Para uma residência, isso é mais rápido e simples que um banco. */
 export class Store {

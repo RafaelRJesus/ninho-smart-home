@@ -48,6 +48,8 @@ export function createApp({ store, home }) {
   api.patch('/devices/:id', (req, res) => { home.updateDevice(req.params.id, req.body); res.json({ ok: true }); });
   api.put('/plan', (req, res) => { home.savePlan(req.body); res.json({ ok: true }); });
   api.patch('/network', (req, res) => { home.setNetwork(req.body); res.json({ ok: true }); });
+  api.post('/hue/pair', async (req, res) => res.json(await home.pairHue(req.body)));
+  api.delete('/hue', async (req, res) => { await home.forgetHue(); res.json({ ok: true }); });
   api.get('/cameras/:id/stream', (req, res) => home.cameraStream(req.params.id, req, res));
   api.post('/cameras', async (req, res) => res.status(201).json(await home.addCamera(req.body)));
   api.delete('/cameras/:id', async (req, res) => { await home.removeCamera(req.params.id); res.json({ ok: true }); });
