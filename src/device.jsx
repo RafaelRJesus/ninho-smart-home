@@ -1,11 +1,12 @@
-import { Lightbulb, PlugZap, Snowflake, Tv } from 'lucide-react';
+import { Cable, Lightbulb, Plug, Snowflake, ToggleRight, Tv, Usb } from 'lucide-react';
 
-export const TYPES = { light: 'Luz', plug: 'Tomada', ac: 'Ar-condicionado', tv: 'TV' };
+export const TYPES = { light: 'Luz', plug: 'Tomada', usb: 'USB', usbc: 'USB-C', switch: 'Interruptor', ac: 'Ar-condicionado', tv: 'TV' };
+export const WALL_TYPES = ['tv', 'ac', 'switch'];
 export const MODES = { auto: 'Auto', cool: 'Frio', heat: 'Quente', dry: 'Secar', wind: 'Vento', fan: 'Vento' };
-const ICONS = { light: Lightbulb, plug: PlugZap, ac: Snowflake, tv: Tv };
+const ICONS = { light: Lightbulb, plug: Plug, usb: Usb, usbc: Cable, switch: ToggleRight, ac: Snowflake, tv: Tv };
 
 export function DeviceIcon({ type, ...props }) {
-  const Icon = ICONS[type] || PlugZap;
+  const Icon = ICONS[type] || Plug;
   return <Icon aria-hidden="true" {...props} />;
 }
 

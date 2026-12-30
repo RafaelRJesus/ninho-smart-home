@@ -3,7 +3,8 @@ import { EventEmitter } from 'node:events';
 import { AppError } from './errors.js';
 import { parseCommand } from './commands.js';
 
-const TYPES = ['light', 'plug', 'ac', 'tv'];
+const TYPES = ['light', 'plug', 'usb', 'usbc', 'switch', 'ac', 'tv'];
+const WALLS = ['n', 's', 'e', 'w'];
 const LIMITS = { brightness: [0, 100], volume: [0, 100], temperature: [16, 30] };
 const text = (value, label, max = 40) => {
   const clean = String(value ?? '').trim();
@@ -50,8 +51,8 @@ export class Home extends EventEmitter {
     const rooms = new Map(this.data.rooms.map(room => [room.id, room.name]));
     return {
       rooms: this.data.rooms,
-      devices: this.data.devices.map(({ id, provider, name, type, caps, roomId, x, y, hidden }) => ({
-        id, provider, name, type, caps, roomId, room: rooms.get(roomId) || null, x, y, hidden, state: this.states.get(id) || { online: false },
+      devices: this.data.devices.map(({ id, provider, name, type, caps, roomId, x, y, wall, hidden }) => ({
+        id, provider, name, type, caps, roomId, room: rooms.get(roomId) || null, x, y, wall: wall || null, hidden, state: this.states.get(id) || { online: false },
       })),
       scenes: this.data.scenes,
       integrations: Object.fromEntries(Object.entries(this.drivers).map(([id, driver]) => [id, driver.status])),
@@ -75,7 +76,7 @@ export class Home extends EventEmitter {
         this.data.devices = [
           ...this.data.devices.filter(device => device.provider !== provider || foundIds.has(device.id))
             .map(device => (foundIds.has(device.id) ? { ...device, caps: found.find(item => item.id === device.id).caps } : device)),
-          ...found.filter(device => !known.has(device.id)).map(device => ({ ...device, roomId: null, x: null, y: null, hidden: false })),
+          ...found.filter(device => !known.has(device.id)).map(device => ({ ...device, roomId: null, x: null, y: null, wall: null, hidden: false })),
         ];
         driver.refresh();
       } catch (error) {
@@ -181,11 +182,11 @@ export class Home extends EventEmitter {
     if (roomIds.size !== cleanRooms.length) throw new AppError('Há cômodos repetidos na planta.');
     const cleanPlaces = new Map(places.map(place => {
       this.device(place.id);
-      if (!roomIds.has(place.roomId)) return [place.id, { roomId: null, x: null, y: null }];
-      return [place.id, { roomId: place.roomId, x: number(place.x, 'Posição', 0, 150), y: number(place.y, 'Posição', 0, 150) }];
+      if (!roomIds.has(place.roomId)) return [place.id, { roomId: null, x: null, y: null, wall: null }];
+      return [place.id, { roomId: place.roomId, x: number(place.x, 'Posição', 0, 150), y: number(place.y, 'Posição', 0, 150), wall: WALLS.includes(place.wall) ? place.wall : null }];
     }));
     this.data.rooms = cleanRooms;
-    for (const device of this.data.devices) Object.assign(device, cleanPlaces.get(device.id) || (roomIds.has(device.roomId) ? {} : { roomId: null, x: null, y: null }));
+    for (const device of this.data.devices) Object.assign(device, cleanPlaces.get(device.id) || (roomIds.has(device.roomId) ? {} : { roomId: null, x: null, y: null, wall: null }));
     this.changed();
   }
 
