@@ -31,7 +31,7 @@ O terminal mostra o endereço para abrir no tablet. O primeiro acesso cria o PIN
 
 ### 1. Tuya / Ekaza
 
-Os aparelhos precisam estar no app **Smart Life**. O app da Ekaza não é aceito pela Tuya.
+O caminho garantido é ter os aparelhos no app **Smart Life**. Dá para conectar mais de uma conta. O login pelo app da Ekaza ainda não foi confirmado: a Tuya costuma aceitar só o Smart Life e o Tuya Smart.
 
 1. No Smart Life, vá em **Eu > engrenagem > Conta e segurança > Código do usuário** e copie o código.
 2. No Ninho, abra **Ajustes**, digite o código e toque em **Gerar QR Code**.
