@@ -147,7 +147,7 @@ function App({ expired }) {
             {home.rooms.length ? <House3D rooms={home.rooms} devices={units} selectedId={selectedId} onTap={tap} />
               : <div className="notice"><h1>Monte a planta da casa</h1><p className="hint">Desenhe os cômodos com as medidas em metros para o mapa 3D aparecer aqui.</p><button type="button" className="primary" onClick={() => setView('plan')}>Desenhar planta</button></div>}
             <aside className="side">
-              {visible.length > 0 && <p className="summary">{summary}</p>}
+              {visible.length > 0 && <p className="summary" role="status">{summary}</p>}
               {selectedUnit && <UnitPanel key={selectedUnit.id} unit={selectedUnit} open={open} toggle={toggle} toggleAll={toggleUnit} close={() => setSelectedId(null)} />}
               {selectedDevice && <DevicePanel key={selectedDevice.id} device={selectedDevice} command={command} notify={notify} close={() => setSelectedId(null)} back={unitOf(selectedDevice)?.multi ? () => setSelectedId(unitOf(selectedDevice).id) : undefined} />}
               <CommandBar run={run} />

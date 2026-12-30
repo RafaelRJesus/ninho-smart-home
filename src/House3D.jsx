@@ -196,7 +196,7 @@ export default function House3D({ rooms, devices, selectedId, onTap }) {
   const [failed, setFailed] = useState(false);
   const placed = devices.filter(device => device.roomId && !device.hidden);
   const perRoom = placed.reduce((map, device) => map.set(device.roomId, (map.get(device.roomId) || 0) + 1), new Map());
-  const sizeFor = roomId => Math.round(Math.max(24, Math.min(46, 46 * Math.sqrt(6 / (perRoom.get(roomId) || 1)))));
+  const sizeFor = roomId => Math.round(Math.max(30, Math.min(46, 46 * Math.sqrt(6 / (perRoom.get(roomId) || 1)))));
   const [focused, setFocused] = useState(null);
   const collapsed = roomId => (perRoom.get(roomId) || 0) > 6 && focused !== roomId;
   const plan = JSON.stringify(rooms);
@@ -229,7 +229,7 @@ export default function House3D({ rooms, devices, selectedId, onTap }) {
       <canvas ref={canvas} aria-hidden="true" />
       <div className="overlay" ref={overlay}>
         {rooms.filter(room => !collapsed(room.id)).map(room => <span key={room.id} className="room-name" data-at={`${room.x + room.w / 2},0,${room.y + room.h * 0.74}`}>{room.name}</span>)}
-        {rooms.filter(room => collapsed(room.id)).map(room => { const here = placed.filter(device => device.roomId === room.id); const on = here.filter(device => device.state.online && device.state.power).length; return (<button key={`chip-${room.id}`} type="button" className="room-chip" data-at={`${room.x + room.w / 2},0.7,${room.y + room.h / 2}`} onClick={() => setFocused(room.id)}><b>{room.name}</b><small>{on > 0 ? `${on} ligados` : `${here.length} aparelhos`}</small></button>); })}
+        {rooms.filter(room => collapsed(room.id)).map(room => { const here = placed.filter(device => device.roomId === room.id); const on = here.filter(device => device.state.online && device.state.power).length; return (<button key={`chip-${room.id}`} type="button" className="room-chip" aria-label={`Abrir ${room.name}: ${on > 0 ? `${on} ligados` : `${here.length} aparelhos`}`} data-at={`${room.x + room.w / 2},0.7,${room.y + room.h / 2}`} onClick={() => setFocused(room.id)}><b>{room.name}</b><small>{on > 0 ? `${on} ligados` : `${here.length} aparelhos`}</small></button>); })}
         {placed.filter(device => !collapsed(device.roomId)).map(device => (
           <button
             key={device.id} type="button" data-at={`${device.x},${HEIGHT[device.type] ?? 0.5},${device.y}`}
@@ -243,7 +243,7 @@ export default function House3D({ rooms, devices, selectedId, onTap }) {
           </button>
         ))}
       </div>
-      {focused && <button type="button" className="focus-clear" onClick={() => setFocused(null)}>✕ {rooms.find(room => room.id === focused)?.name}</button>}
+      {focused && <button type="button" className="focus-clear" aria-label="Voltar à visão geral" onClick={() => setFocused(null)}>✕ {rooms.find(room => room.id === focused)?.name}</button>}
       <button type="button" className="recenter" onClick={() => scene.current?.fit()}>Centralizar</button>
     </div>
   );
