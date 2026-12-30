@@ -1,4 +1,6 @@
 const round = value => Math.round(value * 10) / 10;
+const WALL_SNAP = 0.4;
+const WALL_TYPES = ['tv', 'ac', 'switch'];
 const inside = (room, x, y) => x >= room.x && x <= room.x + room.w && y >= room.y && y <= room.y + room.h;
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 const within = (room, x, y) => ({ x: clamp(round(x), round(room.x + 0.2), round(room.x + room.w - 0.2)), y: clamp(round(y), round(room.y + 0.2), round(room.y + room.h - 0.2)) });
@@ -45,16 +47,55 @@ export function addRoom({ rooms, places }, id, name) {
   return { rooms: [...rooms, { id, name, x, y: 0, w: 3, h: 3 }], places };
 }
 
-/** Solta o aparelho no cômodo que estiver embaixo do dedo; fora da casa, ele fica onde estava. */
+/** Solta o aparelho no cômodo embaixo do dedo; perto da borda, encosta na parede. */
 export function movePlace({ rooms, places }, id, x, y) {
   const room = rooms.find(item => inside(item, x, y));
   if (!room) return { rooms, places };
-  return { rooms, places: places.map(place => (place.id === id ? { id, roomId: room.id, ...within(room, x, y) } : place)) };
+  const dists = { n: y - room.y, s: room.y + room.h - y, w: x - room.x, e: room.x + room.w - x };
+  const [wall, gap] = Object.entries(dists).sort((a, b) => a[1] - b[1])[0];
+  const cx = value => clamp(round(value), round(room.x + 0.15), round(room.x + room.w - 0.15));
+  const cy = value => clamp(round(value), round(room.y + 0.15), round(room.y + room.h - 0.15));
+  const edge = {
+    n: { x: cx(x), y: round(room.y + 0.12), wall: 'n' }, s: { x: cx(x), y: round(room.y + room.h - 0.12), wall: 's' },
+    w: { x: round(room.x + 0.12), y: cy(y), wall: 'w' }, e: { x: round(room.x + room.w - 0.12), y: cy(y), wall: 'e' },
+  };
+  const pos = gap <= WALL_SNAP ? edge[wall] : { ...within(room, x, y), wall: null };
+  return { rooms, places: places.map(place => (place.id === id ? { id, roomId: room.id, ...pos } : place)) };
+}
+
+/** Distribui os aparelhos do cômodo: de parede encostados atrás, o resto num grid centralizado. */
+export function arrange({ rooms, places }, types = new Map()) {
+  const next = places.map(place => ({ ...place }));
+  for (const room of rooms) {
+    const mine = next.filter(place => place.roomId === room.id);
+    const onWall = mine.filter(place => WALL_TYPES.includes(types.get(place.id)));
+    const grid = mine.filter(place => !WALL_TYPES.includes(types.get(place.id)));
+    onWall.forEach((place, i) => {
+      place.wall = 'n';
+      place.x = round(room.x + (room.w * (i + 1)) / (onWall.length + 1));
+      place.y = round(room.y + 0.12);
+    });
+    const n = grid.length;
+    if (!n) continue;
+    const cols = Math.max(1, Math.round(Math.sqrt((n * room.w) / room.h)));
+    const rows = Math.ceil(n / cols);
+    const mx = Math.min(0.35, room.w / (cols + 1));
+    const top = round(room.y + (onWall.length ? 0.55 : Math.min(0.4, room.h / (rows + 1))));
+    const bottom = round(room.y + room.h - Math.min(0.4, room.h / (rows + 1)));
+    grid.forEach((place, i) => {
+      const c = i % cols;
+      const r = Math.floor(i / cols);
+      place.wall = null;
+      place.x = round(room.x + mx + (cols > 1 ? ((room.w - 2 * mx) * c) / (cols - 1) : (room.w - 2 * mx) / 2));
+      place.y = rows > 1 ? round(top + ((bottom - top) * r) / (rows - 1)) : round((top + bottom) / 2);
+    });
+  }
+  return { rooms, places: next };
 }
 
 export function assignPlace({ rooms, places }, id, roomId) {
   const room = rooms.find(item => item.id === roomId);
   const taken = places.filter(place => place.roomId === roomId && place.id !== id).length;
-  const spot = room && within(room, room.x + room.w * (0.25 + 0.25 * (taken % 3)), room.y + room.h * (0.3 + 0.3 * (Math.floor(taken / 3) % 2)));
-  return { rooms, places: places.map(place => (place.id === id ? { id, roomId: room ? roomId : null, x: spot?.x ?? null, y: spot?.y ?? null } : place)) };
+  const spot = room && within(room, room.x + room.w * (0.2 + 0.2 * (taken % 4)), room.y + room.h * (0.25 + 0.22 * (Math.floor(taken / 4) % 3)));
+  return { rooms, places: places.map(place => (place.id === id ? { id, roomId: room ? roomId : null, x: spot?.x ?? null, y: spot?.y ?? null, wall: null } : place)) };
 }
