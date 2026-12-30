@@ -89,6 +89,13 @@ nav button[aria-current] { background: var(--raised); color: var(--mint); }
 .temperature { display: flex; align-items: center; justify-content: space-between; text-align: center; }
 .temperature button { width: 56px; height: 56px; border-radius: 50%; padding: 0; }
 .temperature output { display: block; font-size: 2.6rem; font-weight: 300; line-height: 1.1; }
+/* Controle remoto da TV */
+.remote h3 { margin: 0; font-size: .9rem; font-weight: 500; color: var(--muted); }
+.channel { display: flex; gap: 8px; }
+.channel > button { width: 52px; padding: 0; flex: none; }
+.channel form { flex: 1; display: flex; gap: 8px; min-width: 0; }
+.pad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.pad button { min-height: 52px; padding: 0 4px; font-size: .9rem; }
 .segments { display: flex; flex-wrap: wrap; gap: 6px; }
 .segments button { flex: 1; padding: 0 10px; font-size: .9rem; }
 .segments button[aria-pressed='true'] { background: var(--mint) !important; border-color: var(--mint); color: #06231a; }

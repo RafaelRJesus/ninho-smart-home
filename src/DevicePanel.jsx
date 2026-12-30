@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Minus, Pencil, Plus, Power, Volume2, VolumeX, X } from 'lucide-react';
 import { api } from './api.js';
+import { TvRemote } from './TvRemote.jsx';
 import { DeviceIcon, MODES, TYPES, describeState } from './device.jsx';
 
 function Slider({ label, value = 0, disabled, onCommit }) {
@@ -75,6 +76,7 @@ export function DevicePanel({ device, command, close, notify }) {
         {caps.includes('brightness') && <Slider label="Brilho" value={state.brightness} disabled={disabled} onCommit={brightness => send({ brightness })} />}
         {caps.includes('volume') && <Slider label="Volume" value={state.volume} disabled={disabled} onCommit={volume => send({ volume })} />}
         {caps.includes('mute') && <button type="button" disabled={disabled} onClick={() => send({ mute: !state.mute })}>{state.mute ? <Volume2 /> : <VolumeX />}{state.mute ? 'Ativar som' : 'Tirar o som'}</button>}
+        {device.provider === 'samsung' && state.power && <TvRemote device={device} notify={notify} />}
         {source && <small className="source">{source}</small>}
       </>}
     </section>

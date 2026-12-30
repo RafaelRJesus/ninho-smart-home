@@ -3,7 +3,7 @@
 Controle da casa em um mapa 3D: toque na luz, no cômodo certo, e ela acende. Junta Tuya/Ekaza e Samsung em um app só, feito para ficar aberto no tablet.
 
 - **Tuya / Ekaza** direto pela rede de casa. A nuvem entra só como reserva. Cada tecla de um interruptor vira um aparelho separado.
-- **TV Samsung** direto pela rede de casa: ligar, desligar, volume e mudo.
+- **TV Samsung** direto pela rede de casa: ligar, desligar, volume, canais, setas e aplicativos.
 - **Cenas** por toque ou com dia e horário.
 - **Comando por texto**, como "apagar as luzes da sala", sem serviço externo.
 
