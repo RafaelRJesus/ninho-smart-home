@@ -51,8 +51,8 @@ export class Home extends EventEmitter {
     const rooms = new Map(this.data.rooms.map(room => [room.id, room.name]));
     return {
       rooms: this.data.rooms,
-      devices: this.data.devices.map(({ id, provider, name, type, caps, roomId, x, y, wall, hidden }) => ({
-        id, provider, name, type, caps, roomId, room: rooms.get(roomId) || null, x, y, wall: wall || null, hidden, state: this.states.get(id) || { online: false },
+      devices: this.data.devices.map(({ id, provider, externalId, name, type, caps, roomId, x, y, wall, hidden }) => ({
+        id, provider, externalId: externalId || null, name, type, caps, roomId, room: rooms.get(roomId) || null, x, y, wall: wall || null, hidden, state: this.states.get(id) || { online: false },
       })),
       scenes: this.data.scenes,
       integrations: Object.fromEntries(Object.entries(this.drivers).map(([id, driver]) => [id, driver.status])),
