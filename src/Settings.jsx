@@ -7,6 +7,7 @@ function Status({ ok, children }) { return <p className="status" data-ok={ok}>{c
 function Tuya({ status, notify, synced }) {
   const [userCode, setUserCode] = useState('');
   const [image, setImage] = useState(null);
+  const [adding, setAdding] = useState(false);
   const [busy, setBusy] = useState('');
 
   // Enquanto o QR Code está na tela, pergunta ao servidor se ele já foi lido.
@@ -21,6 +22,7 @@ function Tuya({ status, notify, synced }) {
         if (linked) {
           setImage(null);
           setUserCode('');
+          setAdding(false);
           setBusy('sync');
           try { synced(await post('/sync')); } catch (error) { notify(error.message); }
           setBusy('');
@@ -42,23 +44,25 @@ function Tuya({ status, notify, synced }) {
     try { setImage((await post('/smart-life', { userCode })).image); } catch (error) { notify(error.message); }
     setBusy('');
   };
-  const forget = async () => {
-    if (!window.confirm('Desconectar o Smart Life? Os aparelhos já encontrados continuam funcionando pela rede de casa.')) return;
-    try { await api('/smart-life', { method: 'DELETE' }); } catch (error) { notify(error.message); }
+  const forget = async account => {
+    if (!window.confirm(`Desconectar ${account.name}? Os aparelhos já encontrados continuam funcionando pela rede de casa até você procurar de novo.`)) return;
+    try { await api(`/smart-life/${encodeURIComponent(account.id)}`, { method: 'DELETE' }); } catch (error) { notify(error.message); }
   };
+  const showForm = adding || status.accounts.length === 0;
   return (
     <section className="card stack">
       <h2>Tuya / Ekaza</h2>
       {status.error && <Status ok={false}>{status.error}</Status>}
       {!status.error && status.total > 0 && <Status ok>{`${status.local} de ${status.total} direto pela rede de casa. Os outros vão pela internet.`}</Status>}
       {busy === 'sync' && <p className="hint" role="status">Buscando os aparelhos…</p>}
-      {status.smartLife ? <div className="tv"><span>Smart Life conectado</span><button type="button" onClick={forget}>Desconectar</button></div>
-        : image ? <div className="qr stack"><img src={image} alt="QR Code para ler com o Smart Life" /><p>No Smart Life, toque em <b>+</b> e em <b>Escanear</b>, leia o código e confirme.</p><button type="button" onClick={() => setImage(null)}>Cancelar</button></div>
-          : <form className="stack" onSubmit={ask}>
-            <label>Código do usuário do Smart Life<input value={userCode} required maxLength="24" autoComplete="off" autoCapitalize="off" spellCheck="false" onChange={event => setUserCode(event.target.value)} /></label>
-            <p className="hint">No app: Eu, engrenagem, Conta e segurança, Código do usuário.</p>
-            <button type="submit" className="primary" disabled={Boolean(busy)}>{busy === 'ask' ? 'Gerando…' : 'Gerar QR Code'}</button>
-          </form>}
+      {status.accounts.map(account => <div key={account.id} className="tv"><span>{account.name}<small>{account.devices} {account.devices === 1 ? 'aparelho' : 'aparelhos'}</small></span><button type="button" onClick={() => forget(account)}>Desconectar</button></div>)}
+      {image && <div className="qr stack"><img src={image} alt="QR Code para ler com o aplicativo" /><p>Leia com o <b>mesmo aplicativo</b> de onde veio o código e confirme.</p><button type="button" onClick={() => setImage(null)}>Cancelar</button></div>}
+      {!image && showForm && <form className="stack" onSubmit={ask}>
+        <label>Código do usuário do aplicativo<input value={userCode} required maxLength="24" autoComplete="off" autoCapitalize="off" spellCheck="false" onChange={event => setUserCode(event.target.value)} /></label>
+        <p className="hint">No Smart Life: Eu, engrenagem, Conta e segurança, Código do usuário.</p>
+        <button type="submit" className="primary" disabled={Boolean(busy)}>{busy === 'ask' ? 'Gerando…' : 'Gerar QR Code'}</button>
+      </form>}
+      {!image && !showForm && <button type="button" onClick={() => setAdding(true)}>Adicionar outra conta</button>}
     </section>
   );
 }
