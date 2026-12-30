@@ -3,6 +3,7 @@ import { Plus, Trash2, Wand2 } from 'lucide-react';
 import { api } from './api.js';
 import { DeviceIcon } from './device.jsx';
 import { addRoom, arrange, assignPlace, changeRoom, movePlace, moveRoom, removeRoom } from './plan.js';
+import { expand, toUnits } from './units.js';
 
 const newId = () => `c${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
@@ -17,13 +18,14 @@ function Meters({ label, value, onChange }) {
 }
 
 export default function PlanEditor({ home, notify, saved }) {
-  const [plan, setPlan] = useState(() => ({ rooms: home.rooms, places: home.devices.map(({ id, roomId, x, y, wall }) => ({ id, roomId, x, y, wall: wall || null })) }));
-  const types = new Map(home.devices.map(device => [device.id, device.type]));
+  const units = toUnits(home.devices);
+  const [plan, setPlan] = useState(() => ({ rooms: home.rooms, places: units.map(unit => ({ id: unit.id, roomId: unit.roomId, x: unit.x, y: unit.y, wall: unit.wall || null })) }));
+  const types = new Map(units.map(unit => [unit.id, unit.type]));
   const [selected, setSelected] = useState(null);
   const [saving, setSaving] = useState(false);
   const svg = useRef(null);
   const drag = useRef(null);
-  const devices = new Map(home.devices.map(device => [device.id, device]));
+  const devices = new Map(units.map(unit => [unit.id, unit]));
   const room = plan.rooms.find(item => item.id === selected);
   const perRoom = plan.places.reduce((map, place) => (place.roomId ? map.set(place.roomId, (map.get(place.roomId) || 0) + 1) : map), new Map());
   const radius = place => Math.max(0.13, Math.min(0.32, 0.32 * Math.sqrt(6 / (perRoom.get(place.roomId) || 1))));
@@ -58,7 +60,7 @@ export default function PlanEditor({ home, notify, saved }) {
   const end = () => { drag.current = null; setFrame(null); };
   const save = async () => {
     setSaving(true);
-    try { await api('/plan', { method: 'PUT', body: plan }); saved(); } catch (error) { notify(error.message); setSaving(false); }
+    try { await api('/plan', { method: 'PUT', body: { rooms: plan.rooms, places: expand(plan.places, units) } }); saved(); } catch (error) { notify(error.message); setSaving(false); }
   };
   const create = () => { const id = newId(); setPlan(current => addRoom(current, id, `Cômodo ${current.rooms.length + 1}`)); setSelected(id); };
   const tidy = () => setPlan(current => arrange(current, types));
