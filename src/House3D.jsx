@@ -1,7 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { ACESFilmicToneMapping, AmbientLight, BoxGeometry, Color, DirectionalLight, Group, Mesh, MeshStandardMaterial, PMREMGenerator, PerspectiveCamera, Scene, SphereGeometry, Vector3, WebGLRenderer } from 'three';
+import { ACESFilmicToneMapping, AmbientLight, BoxGeometry, Color, DirectionalLight, Group, Mesh, MeshStandardMaterial, PMREMGenerator, PerspectiveCamera, Scene, SphereGeometry, Vector2, Vector3, WebGLRenderer } from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { DeviceIcon, describeState } from './device.jsx';
 
 const WALL = 0.9;
@@ -44,12 +48,18 @@ class HouseScene {
     this.controls.addEventListener('start', () => { this.touched = true; });
     this.wall = new MeshStandardMaterial({ color: '#7fa598', roughness: 0.92, metalness: 0 });
     this.gadgetOff = new MeshStandardMaterial({ color: '#cdddd6', roughness: 0.55, metalness: 0.12 });
-    this.gadgetOn = new MeshStandardMaterial({ color: '#eafff6', emissive: '#4fd6a4', emissiveIntensity: 0.9, roughness: 0.4, metalness: 0.12 });
-    this.bulbOn = new MeshStandardMaterial({ color: '#fff1cf', emissive: '#ffc861', emissiveIntensity: 1.2, roughness: 0.4, metalness: 0 });
+    this.gadgetOn = new MeshStandardMaterial({ color: '#eafff6', emissive: '#4fd6a4', emissiveIntensity: 1.7, roughness: 0.4, metalness: 0.12 });
+    this.bulbOn = new MeshStandardMaterial({ color: '#fff1cf', emissive: '#ffc861', emissiveIntensity: 2.2, roughness: 0.4, metalness: 0 });
     this.floors = new Map();
     this.house = new Group();
     this.gadgets = new Group();
     this.scene.add(this.house, this.gadgets);
+    // Brilho (bloom) só no que passa do limiar: aparelhos ligados e luzes acesas.
+    this.composer = new EffectComposer(this.renderer);
+    this.composer.addPass(new RenderPass(this.scene, this.camera));
+    this.bloom = new UnrealBloomPass(new Vector2(1, 1), 0.45, 0.4, 1.0);
+    this.composer.addPass(this.bloom);
+    this.composer.addPass(new OutputPass());
   }
 
   setRooms(rooms) {
@@ -99,6 +109,7 @@ class HouseScene {
     if (!width || !height) return;
     this.size = { width, height };
     this.renderer.setSize(width, height, false);
+    this.composer.setSize(width, height);
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
     if (this.touched) this.invalidate(); else this.fit();
@@ -129,7 +140,7 @@ class HouseScene {
     this.frame ??= requestAnimationFrame(() => {
       this.frame = null;
       if (!this.size) return;
-      this.renderer.render(this.scene, this.camera);
+      this.composer.render();
       this.onFrame((x, y, z) => {
         const point = new Vector3(x, y, z).project(this.camera);
         return [(point.x + 1) / 2 * this.size.width, (1 - point.y) / 2 * this.size.height];
@@ -142,6 +153,7 @@ class HouseScene {
     this.controls.dispose();
     this.floors.forEach(material => material.dispose());
     [this.wall, this.gadgetOff, this.gadgetOn, this.bulbOn].forEach(material => material.dispose());
+    this.composer.dispose();
     this.renderer.dispose();
   }
 }
