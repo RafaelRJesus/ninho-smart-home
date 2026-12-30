@@ -3,7 +3,7 @@
 Controle da casa em um mapa 3D: toque na luz, no cômodo certo, e ela acende. Junta Tuya/Ekaza e Samsung em um app só, feito para ficar aberto no tablet.
 
 - **Tuya / Ekaza** direto pela rede de casa. A nuvem entra só como reserva. Cada tecla de um interruptor vira um aparelho separado.
-- **Samsung** (TV, ar-condicionado) pela API do SmartThings.
+- **TV Samsung** direto pela rede de casa: ligar, desligar, volume e mudo.
 - **Cenas** por toque ou com dia e horário.
 - **Comando por texto**, como "apagar as luzes da sala", sem serviço externo.
 
@@ -42,18 +42,15 @@ A nuvem é necessária uma vez, para buscar a chave de cada aparelho. Se você p
 
 No Windows, libere o Node.js no firewall para redes privadas. É assim que o Ninho encontra os aparelhos (UDP 6666 e 6667).
 
-### 2. Samsung
+### 2. TV Samsung
 
-> **Atenção:** desde novembro de 2026, criar o app na Samsung exige um plano pago do SmartThings. Sem ele, use o Ninho só com Tuya/Ekaza.
+Funciona com TVs Tizen (2016 em diante), direto pela rede de casa, sem conta e sem custo.
 
-O token pessoal da Samsung vence em 24 horas, por isso o Ninho usa um app OAuth, que se renova sozinho.
+1. Na TV, ative **Ligar com dispositivo móvel** nos ajustes de rede (o nome muda um pouco entre modelos). Sem isso, o Ninho desliga a TV, mas não liga.
+2. Com a TV ligada, abra **Ajustes > Procurar TV** no Ninho e toque em **Conectar**.
+3. Escolha **Permitir** na tela da TV. É só na primeira vez.
 
-1. Instale a [CLI do SmartThings](https://github.com/SmartThingsCommunity/smartthings-cli) e rode `smartthings smartapps:create` (nas versões antigas, `apps:create`).
-2. Dê um nome e uma descrição, marque os escopos `r:devices:*`, `w:devices:*` e `x:devices:*` e informe o Redirect URI `https://httpbin.org/get`.
-3. Copie o Client ID e o Client Secret para o `.env` e reinicie.
-4. Em **Ajustes**, toque em **Autorizar conta Samsung** e cole o endereço da página que abrir.
-
-Para um teste rápido, coloque um token pessoal em `SMARTTHINGS_TOKEN`.
+O ar-condicionado Samsung ainda não é suportado.
 
 ### 3. Planta
 
