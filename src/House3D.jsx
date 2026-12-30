@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ACESFilmicToneMapping, AmbientLight, BoxGeometry, Color, DirectionalLight, Group, Mesh, MeshStandardMaterial, PMREMGenerator, PerspectiveCamera, Scene, SphereGeometry, Vector2, Vector3, WebGLRenderer } from 'three';
+import { ACESFilmicToneMapping, AmbientLight, BoxGeometry, CanvasTexture, Color, DirectionalLight, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, PMREMGenerator, PerspectiveCamera, PlaneGeometry, Scene, SphereGeometry, Vector2, Vector3, WebGLRenderer } from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
@@ -15,6 +15,19 @@ const FLOOR_OFF = new Color('#24433c');
 const FLOOR_ON = new Color('#e0a644');
 const box = new BoxGeometry(1, 1, 1);
 const ball = new SphereGeometry(0.11, 16, 12);
+const disc = new PlaneGeometry(1, 1);
+// Sombra de contato suave (um "blob" com gradiente), gerada uma vez.
+const blobTexture = (() => {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 64;
+  const ctx = canvas.getContext('2d');
+  const gradient = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+  gradient.addColorStop(0, 'rgba(0,0,0,0.33)');
+  gradient.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = gradient;
+  ctx.fillRect(0, 0, 64, 64);
+  return new CanvasTexture(canvas);
+})();
 const SHAPES = { ac: [0.9, 0.24, 0.2], tv: [1.1, 0.6, 0.07], switch: [0.22, 0.3, 0.06], plug: [0.16, 0.16, 0.16], usb: [0.16, 0.16, 0.16], usbc: [0.16, 0.16, 0.16], outlet: [0.22, 0.16, 0.22], camera: [0.24, 0.2, 0.26] };
 
 function addBox(group, material, [w, h, d], [x, y, z]) {
@@ -50,6 +63,8 @@ class HouseScene {
     this.gadgetOff = new MeshStandardMaterial({ color: '#cdddd6', roughness: 0.55, metalness: 0.12 });
     this.gadgetOn = new MeshStandardMaterial({ color: '#eafff6', emissive: '#4fd6a4', emissiveIntensity: 1.7, roughness: 0.4, metalness: 0.12 });
     this.bulbOn = new MeshStandardMaterial({ color: '#fff1cf', emissive: '#ffc861', emissiveIntensity: 2.2, roughness: 0.4, metalness: 0 });
+    this.blob = new MeshBasicMaterial({ map: blobTexture, transparent: true, depthWrite: false });
+    this.slow = 0;
     this.floors = new Map();
     this.house = new Group();
     this.gadgets = new Group();
@@ -99,6 +114,13 @@ class HouseScene {
         let shape = SHAPES[type] || SHAPES.plug;
         if (wall === 'e' || wall === 'w') shape = [shape[2], shape[1], shape[0]];
         addBox(this.gadgets, on ? this.gadgetOn : this.gadgetOff, shape, [x, wallHeight(type) - 0.35, y]);
+        if (!wall) {
+          const shadow = new Mesh(disc, this.blob);
+          shadow.rotation.x = -Math.PI / 2;
+          shadow.position.set(x, 0.015, y);
+          shadow.scale.setScalar(0.5);
+          this.gadgets.add(shadow);
+        }
       }
     }
     this.floors.forEach((material, id) => material.color.copy(FLOOR_OFF).lerp(FLOOR_ON, Math.min(1, lit.get(id) || 0)));
@@ -140,7 +162,14 @@ class HouseScene {
     this.frame ??= requestAnimationFrame(() => {
       this.frame = null;
       if (!this.size) return;
+      const t0 = performance.now();
       this.composer.render();
+      if (this.bloom.enabled && performance.now() - t0 > 34 && ++this.slow >= 3) {
+        this.bloom.enabled = false;
+        this.renderer.setPixelRatio(1);
+        if (this.size) this.composer.setSize(this.size.width, this.size.height);
+        this.invalidate();
+      }
       this.onFrame((x, y, z) => {
         const point = new Vector3(x, y, z).project(this.camera);
         return [(point.x + 1) / 2 * this.size.width, (1 - point.y) / 2 * this.size.height];
@@ -152,7 +181,7 @@ class HouseScene {
     cancelAnimationFrame(this.frame);
     this.controls.dispose();
     this.floors.forEach(material => material.dispose());
-    [this.wall, this.gadgetOff, this.gadgetOn, this.bulbOn].forEach(material => material.dispose());
+    [this.wall, this.gadgetOff, this.gadgetOn, this.bulbOn, this.blob].forEach(material => material.dispose());
     this.composer.dispose();
     this.renderer.dispose();
   }
