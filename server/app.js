@@ -42,6 +42,8 @@ export function createApp({ store, home }) {
   api.post('/sync', async (_req, res) => res.json(await home.sync()));
   api.post('/say', async (req, res) => res.json(await home.say(req.body?.text)));
   api.post('/devices/:id/command', async (req, res) => res.json(await home.command(req.params.id, req.body)));
+  api.post('/devices/:id/remote', async (req, res) => { await home.remote(req.params.id, req.body); res.json({ ok: true }); });
+  api.get('/devices/:id/apps', async (req, res) => res.json(await home.apps(req.params.id)));
   api.patch('/devices/:id', (req, res) => { home.updateDevice(req.params.id, req.body); res.json({ ok: true }); });
   api.put('/plan', (req, res) => { home.savePlan(req.body); res.json({ ok: true }); });
   api.post('/scenes', (req, res) => res.status(201).json(home.saveScene(req.body)));

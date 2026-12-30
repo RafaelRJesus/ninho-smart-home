@@ -10,9 +10,17 @@ const listen = server => new Promise(resolve => { server.listen(0, '127.0.0.1', 
 
 /** TV falsa: responde às três portas de uma Samsung de verdade. */
 async function fakeTv(t, { answer = 'allow', upnp = true, model = {} } = {}) {
-  const tv = { power: 'on', reachable: true, volume: 12, mute: 0, keys: [], tokens: [], woken: 0 };
-  const info = http.createServer((_req, res) => {
+  const tv = { power: 'on', reachable: true, volume: 12, mute: 0, keys: [], tokens: [], opened: [], woken: 0 };
+  const installed = ['11101200001', '3201908019022'];
+  const info = http.createServer((req, res) => {
     if (!tv.reachable) { res.destroy(); return; }
+    const app = /applications\/(\w+)/.exec(req.url)?.[1];
+    if (app) {
+      if (!installed.includes(app)) { res.writeHead(404).end('{}'); return; }
+      if (req.method === 'POST') tv.opened.push(app);
+      res.end('{"ok":true}');
+      return;
+    }
     res.end(JSON.stringify({ device: { type: 'Samsung SmartTV', name: 'TV da sala', modelName: 'UN50', duid: 'uuid:1', wifiMac: 'a0:d0:5b:00:00:01', TokenAuthSupport: 'true', PowerState: tv.power, ...model } }));
   });
   const sound = http.createServer(async (req, res) => {
@@ -34,7 +42,7 @@ async function fakeTv(t, { answer = 'allow', upnp = true, model = {} } = {}) {
     socket.on('message', data => {
       const { Cmd, DataOfCmd } = JSON.parse(data).params;
       tv.keys.push(`${Cmd} ${DataOfCmd}`);
-      if (Cmd !== 'Release') tv.power = tv.power === 'on' ? 'standby' : 'on';
+      if (DataOfCmd === 'KEY_POWER' && Cmd !== 'Release') tv.power = tv.power === 'on' ? 'standby' : 'on';
     });
   });
   const ports = { info: await listen(info), upnp: await listen(sound), remote: await listen(remote) };
@@ -42,7 +50,7 @@ async function fakeTv(t, { answer = 'allow', upnp = true, model = {} } = {}) {
   const driver = new SamsungDriver({
     store, ports, secure: false, search: async () => ['127.0.0.1'],
     wakeUp: () => { tv.woken += 1; if (tv.canWake) { tv.reachable = true; tv.power = 'on'; } },
-    times: { allow: 300, turnOn: 700, step: 20, settle: 100 },
+    times: { allow: 300, turnOn: 700, step: 20, settle: 100, key: 5 },
   });
   const home = new Home({ store, drivers: { samsung: driver } });
   home.start();
@@ -127,4 +135,35 @@ test('desconectar remove a TV da casa', async t => {
   driver.forget('uuid:1');
   await home.sync();
   assert.equal(home.view().devices.length, 0);
+});
+
+test('troca de canal e navega usando uma única conexão, na ordem certa', async t => {
+  const { tv, driver, home } = await fakeTv(t);
+  await driver.pair('127.0.0.1');
+  await home.sync();
+  await Promise.all([home.remote(ID, { channel: '12' }), home.remote(ID, { key: 'channelUp' }), home.remote(ID, { key: 'ok' })]);
+  await new Promise(resolve => { setTimeout(resolve, 30); });
+  assert.deepEqual(tv.keys, ['Click KEY_1', 'Click KEY_2', 'Click KEY_ENTER', 'Click KEY_CHUP', 'Click KEY_ENTER']);
+  assert.equal(tv.tokens.length, 2);
+});
+
+test('lista só os aplicativos instalados e abre o escolhido', async t => {
+  const { tv, driver, home } = await fakeTv(t);
+  await driver.pair('127.0.0.1');
+  await home.sync();
+  assert.deepEqual(await home.apps(ID), [{ id: '11101200001', name: 'Netflix' }, { id: '3201908019022', name: 'Globoplay' }]);
+  await home.remote(ID, { app: '3201908019022' });
+  assert.deepEqual(tv.opened, ['3201908019022']);
+});
+
+test('recusa tecla, canal e aplicativo inválidos, e pede para ligar a TV', async t => {
+  const { tv, driver, home } = await fakeTv(t);
+  await driver.pair('127.0.0.1');
+  await home.sync();
+  for (const input of [{}, { key: 'KEY_POWER' }, { key: 'constructor' }, { channel: '1a' }, { app: '../x' }]) await assert.rejects(home.remote(ID, input), /desconhecid|número/);
+  tv.power = 'standby';
+  await assert.rejects(home.remote(ID, { key: 'ok' }), /Ligue a TV/);
+  tv.power = 'on';
+  await home.remote(ID, { key: 'ok' });
+  assert.equal(tv.keys.length, 1);
 });

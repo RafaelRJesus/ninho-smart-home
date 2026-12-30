@@ -2,11 +2,14 @@ import net from 'node:net';
 import WebSocket from 'ws';
 import { AppError } from '../errors.js';
 import { searchNetwork, wake } from './samsung-discovery.js';
+import { APPS, KEYS } from './samsung-remote.js';
 
 const NAME = Buffer.from('Ninho').toString('base64'); // a TV guarda a permissão por este nome
 const RENDERING = 'urn:schemas-upnp-org:service:RenderingControl:1';
 const POLL_MS = 10_000;
 const SEARCH_MS = 5 * 60_000;
+const IDLE_MS = 30_000;
+const APPS_MS = 10 * 60_000;
 const pause = ms => new Promise(resolve => { setTimeout(resolve, ms); });
 const isPrivate = ip => net.isIPv4(ip) && /^(10\.|127\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(ip);
 
@@ -18,8 +21,10 @@ export class SamsungDriver {
   constructor({ store, search = searchNetwork, wakeUp = wake, ports = {}, secure = true, times = {} }) {
     Object.assign(this, { store, search, wakeUp, secure });
     this.ports = { info: 8001, remote: 8002, upnp: 9197, ...ports };
-    this.times = { allow: 40_000, turnOn: 20_000, step: 1500, settle: 8000, ...times };
+    this.times = { allow: 40_000, turnOn: 20_000, step: 1500, settle: 8000, key: 250, ...times };
     this.error = null;
+    this.sessions = new Map(); // canal do controle remoto, mantido aberto enquanto está em uso
+    this.appLists = new Map();
     this.holdUntil = new Map(); // logo após um comando, a TV ainda responde com o estado antigo
   }
 
@@ -61,7 +66,11 @@ export class SamsungDriver {
     return id;
   }
 
-  forget(id) { delete this.known[id]; }
+  forget(id) {
+    this.closeSession(id);
+    this.appLists.delete(id);
+    delete this.known[id];
+  }
 
   async discover() {
     return Object.entries(this.known).map(([id, tv]) => ({
@@ -76,7 +85,10 @@ export class SamsungDriver {
     this.timers.forEach(timer => timer.unref());
   }
 
-  stop() { this.timers?.forEach(clearInterval); }
+  stop() {
+    this.timers?.forEach(clearInterval);
+    [...this.sessions.keys()].forEach(id => this.closeSession(id));
+  }
 
   /** O roteador pode trocar o IP da TV: procura de novo e reconhece pelo identificador. */
   async relocate() {
@@ -93,6 +105,7 @@ export class SamsungDriver {
       const key = `samsung:${id}`;
       const info = await this.info(tv.ip);
       const state = { online: true, via: 'local', power: Boolean(info?.on) };
+      if (!info?.on) this.closeSession(id);
       if (info?.on && tv.sound) {
         const [volume, mute] = await Promise.all([this.sound(tv.ip, 'GetVolume'), this.sound(tv.ip, 'GetMute')]);
         if (volume !== null) state.volume = volume;
@@ -148,6 +161,102 @@ export class SamsungDriver {
     });
   }
 
+  tv(device) {
+    const tv = this.known[device.externalId];
+    if (!tv) throw new AppError('Conecte a TV de novo em Ajustes.');
+    return tv;
+  }
+
+  async requireOn(tv) {
+    if (!(await this.info(tv.ip))?.on) throw new AppError('Ligue a TV primeiro.', 409);
+  }
+
+  /** Reaproveita o canal aberto, para a resposta ao toque ser imediata. */
+  session(id, tv) {
+    let session = this.sessions.get(id);
+    if (!session) {
+      session = { queue: Promise.resolve() };
+      session.ready = this.requireOn(tv).then(() => this.connect(tv)).then(({ socket, token }) => {
+        if (token !== tv.token) { tv.token = token; this.store.save(); }
+        session.socket = socket;
+        if (this.sessions.get(id) !== session) socket.close();
+        socket.on('close', () => { if (this.sessions.get(id) === session) this.closeSession(id); });
+        return socket;
+      });
+      session.ready.catch(() => { if (this.sessions.get(id) === session) this.sessions.delete(id); });
+      this.sessions.set(id, session);
+    }
+    clearTimeout(session.timer);
+    session.timer = setTimeout(() => this.closeSession(id), IDLE_MS);
+    session.timer.unref();
+    return session;
+  }
+
+  closeSession(id) {
+    const session = this.sessions.get(id);
+    this.sessions.delete(id);
+    clearTimeout(session?.timer);
+    session?.socket?.close();
+  }
+
+  /** Envia teclas em ordem, com intervalo: a TV perde toques colados demais. */
+  press(id, tv, keys) {
+    const session = this.session(id, tv);
+    const work = session.queue.then(async () => {
+      const socket = await session.ready;
+      for (const key of keys) {
+        if (socket.readyState !== WebSocket.OPEN) throw new AppError('A TV fechou a conexão. Tente de novo.', 502);
+        socket.send(JSON.stringify({ method: 'ms.remote.control', params: { Cmd: 'Click', DataOfCmd: key, Option: 'false', TypeOfRemote: 'SendRemoteKey' } }));
+        await pause(this.times.key);
+      }
+    });
+    session.queue = work.catch(() => {});
+    return work;
+  }
+
+  async remote(device, { key, channel, app }) {
+    const tv = this.tv(device);
+    if (key !== undefined) {
+      if (!Object.hasOwn(KEYS, key)) throw new AppError('Tecla desconhecida.');
+      return this.press(device.externalId, tv, [KEYS[key]]);
+    }
+    if (channel !== undefined) {
+      if (!/^\d{1,4}$/.test(String(channel))) throw new AppError('Digite o número do canal.');
+      return this.press(device.externalId, tv, [...[...String(channel)].map(digit => `KEY_${digit}`), 'KEY_ENTER']);
+    }
+    if (!APPS.some(([, ...ids]) => ids.includes(app))) throw new AppError('Aplicativo desconhecido.');
+    await this.requireOn(tv);
+    const response = await this.application(tv.ip, app, 'POST');
+    if (!response) throw new AppError('A TV não abriu o aplicativo.', 502);
+    return undefined;
+  }
+
+  /** Aplicativos conhecidos que estão instalados nesta TV. */
+  async apps(device) {
+    const tv = this.tv(device);
+    const cached = this.appLists.get(device.externalId);
+    if (cached && cached.until > Date.now()) return cached.list;
+    await this.requireOn(tv);
+    const list = [];
+    for (const [name, ...ids] of APPS) {
+      for (const id of ids) {
+        if (await this.application(tv.ip, id)) { list.push({ id, name }); break; }
+      }
+    }
+    if (list.length) this.appLists.set(device.externalId, { list, until: Date.now() + APPS_MS });
+    return list;
+  }
+
+  async application(ip, id, method = 'GET') {
+    try {
+      const response = await fetch(`http://${ip}:${this.ports.info}/api/v2/applications/${id}`, { method, signal: AbortSignal.timeout(method === 'POST' ? 8000 : 2500) });
+      await response.body?.cancel();
+      return response.ok;
+    } catch {
+      return false;
+    }
+  }
+
   async pressPower(tv, hold) {
     const { socket, token } = await this.connect(tv);
     if (token !== tv.token) { tv.token = token; this.store.save(); }
@@ -171,8 +280,8 @@ export class SamsungDriver {
   }
 
   async send(device, { power, volume, mute }) {
-    const tv = this.known[device.externalId];
-    if (!tv) throw new AppError('Conecte a TV de novo em Ajustes.');
+    const tv = this.tv(device);
+    if (power !== undefined) this.closeSession(device.externalId);
     this.holdUntil.set(device.id, Infinity);
     try {
       if (power === true) await this.turnOn(tv);

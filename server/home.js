@@ -120,6 +120,24 @@ export class Home extends EventEmitter {
     return this.states.get(id);
   }
 
+  /** Aparelho com controle remoto (canais, setas, aplicativos). */
+  remoteOf(id) {
+    const device = this.device(id);
+    const driver = this.drivers[device.provider];
+    if (!driver.remote) throw new AppError(`${device.name} não tem controle remoto.`);
+    return { device, driver };
+  }
+
+  async remote(id, input) {
+    const { device, driver } = this.remoteOf(id);
+    await driver.remote(device, input || {});
+  }
+
+  apps(id) {
+    const { device, driver } = this.remoteOf(id);
+    return driver.apps(device);
+  }
+
   /** Executa vários comandos ao mesmo tempo e conta o que deu certo. */
   async runAll(actions) {
     const results = await Promise.allSettled(actions.map(({ deviceId, controls }) => this.command(deviceId, controls)));
