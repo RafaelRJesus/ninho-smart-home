@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import { ACESFilmicToneMapping, AmbientLight, BoxGeometry, CanvasTexture, Color, DirectionalLight, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, PMREMGenerator, PerspectiveCamera, PlaneGeometry, Scene, SphereGeometry, Vector2, Vector3, WebGLRenderer } from 'three';
+import { ACESFilmicToneMapping, AmbientLight, CanvasTexture, Color, DirectionalLight, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, PMREMGenerator, PerspectiveCamera, PlaneGeometry, Scene, SphereGeometry, Vector2, Vector3, WebGLRenderer } from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { DeviceIcon, describeState } from './device.jsx';
 
 const WALL = 0.9;
@@ -13,8 +14,8 @@ const HEIGHT = { light: 1.5, ac: 1.25, tv: 0.9, switch: 1.05, plug: 0.5, usb: 0.
 const wallHeight = type => HEIGHT[type] ?? 0.5;
 const FLOOR_OFF = new Color('#24433c');
 const FLOOR_ON = new Color('#e0a644');
-const box = new BoxGeometry(1, 1, 1);
-const ball = new SphereGeometry(0.11, 16, 12);
+const box = new RoundedBoxGeometry(1, 1, 1, 4, 0.18);
+const ball = new SphereGeometry(0.12, 20, 16);
 const disc = new PlaneGeometry(1, 1);
 // Sombra de contato suave (um "blob" com gradiente), gerada uma vez.
 const blobTexture = (() => {
