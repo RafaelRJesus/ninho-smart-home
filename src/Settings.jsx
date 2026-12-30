@@ -113,6 +113,10 @@ export function Settings({ home, notify, open, logout }) {
       {tuya && <Tuya status={tuya} notify={notify} synced={synced} />}
       {samsung && <SamsungTv status={samsung} notify={notify} />}
       {hidden.length > 0 && <section className="card stack"><h2>Aparelhos escondidos</h2>{hidden.map(device => <button type="button" key={device.id} onClick={() => open(device)}>{device.name}</button>)}</section>}
+      <section className="card stack"><h2>Rede</h2>
+        <label className="check"><input type="checkbox" checked={Boolean(home.localOnly)} onChange={async event => { try { await api('/network', { method: 'PATCH', body: { localOnly: event.target.checked } }); } catch (error) { notify(error.message); } }} />Só pela rede de casa (sem internet)</label>
+        <Status ok={Boolean(home.localOnly)}>{home.localOnly ? 'O Ninho controla tudo pela sua rede e nunca usa a internet. Para adicionar aparelhos novos, desligue um instante.' : 'O controle já é direto pela rede de casa; a internet entra só como reserva quando um aparelho não responde.'}</Status>
+      </section>
       <section className="card stack"><h2>Este aparelho</h2><div className="row">
         {document.fullscreenEnabled && <button type="button" onClick={() => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen())}><Maximize />Tela cheia</button>}
         <button type="button" onClick={logout}><LogOut />Sair</button>
