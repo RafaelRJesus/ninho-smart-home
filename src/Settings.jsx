@@ -1,8 +1,67 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { LogOut, Maximize, RefreshCw } from 'lucide-react';
 import { api, post } from './api.js';
 
 function Status({ ok, children }) { return <p className="status" data-ok={ok}>{children}</p>; }
+
+function Tuya({ status, notify, synced }) {
+  const [userCode, setUserCode] = useState('');
+  const [image, setImage] = useState(null);
+  const [busy, setBusy] = useState('');
+
+  // Enquanto o QR Code está na tela, pergunta ao servidor se ele já foi lido.
+  useEffect(() => {
+    if (!image) return undefined;
+    let timer;
+    let active = true;
+    const check = async () => {
+      try {
+        const { linked } = await api('/smart-life');
+        if (!active) return;
+        if (linked) {
+          setImage(null);
+          setUserCode('');
+          setBusy('sync');
+          try { synced(await post('/sync')); } catch (error) { notify(error.message); }
+          setBusy('');
+          return;
+        }
+      } catch (error) {
+        if (!active) return;
+        if (error.status === 410) { setImage(null); notify(error.message); return; }
+      }
+      timer = setTimeout(check, 2000);
+    };
+    timer = setTimeout(check, 2000);
+    return () => { active = false; clearTimeout(timer); };
+  }, [image]);
+
+  const ask = async event => {
+    event.preventDefault();
+    setBusy('ask');
+    try { setImage((await post('/smart-life', { userCode })).image); } catch (error) { notify(error.message); }
+    setBusy('');
+  };
+  const forget = async () => {
+    if (!window.confirm('Desconectar o Smart Life? Os aparelhos já encontrados continuam funcionando pela rede de casa.')) return;
+    try { await api('/smart-life', { method: 'DELETE' }); } catch (error) { notify(error.message); }
+  };
+  return (
+    <section className="card stack">
+      <h2>Tuya / Ekaza</h2>
+      {status.error && <Status ok={false}>{status.error}</Status>}
+      {!status.error && status.total > 0 && <Status ok>{`${status.local} de ${status.total} direto pela rede de casa. Os outros vão pela internet.`}</Status>}
+      {busy === 'sync' && <p className="hint" role="status">Buscando os aparelhos…</p>}
+      {status.smartLife ? <div className="tv"><span>Smart Life conectado</span><button type="button" onClick={forget}>Desconectar</button></div>
+        : image ? <div className="qr stack"><img src={image} alt="QR Code para ler com o Smart Life" /><p>No Smart Life, toque em <b>+</b> e em <b>Escanear</b>, leia o código e confirme.</p><button type="button" onClick={() => setImage(null)}>Cancelar</button></div>
+          : <form className="stack" onSubmit={ask}>
+            <label>Código do usuário do Smart Life<input value={userCode} required maxLength="24" autoComplete="off" autoCapitalize="off" spellCheck="false" onChange={event => setUserCode(event.target.value)} /></label>
+            <p className="hint">No app: Eu, engrenagem, Conta e segurança, Código do usuário.</p>
+            <button type="submit" className="primary" disabled={Boolean(busy)}>{busy === 'ask' ? 'Gerando…' : 'Gerar QR Code'}</button>
+          </form>}
+    </section>
+  );
+}
 
 function SamsungTv({ status, notify }) {
   const [found, setFound] = useState(null);
@@ -47,9 +106,7 @@ export function Settings({ home, notify, open, logout }) {
     <div className="page stack">
       <header className="page-head"><h1>Ajustes</h1><button type="button" className="primary" disabled={busy} onClick={sync}><RefreshCw />{busy ? 'Procurando…' : 'Procurar aparelhos'}</button></header>
       {demo && <section className="card"><h2>Demonstração</h2><Status ok>Aparelhos de mentira. Para usar a casa real, rode npm start.</Status></section>}
-      {tuya && <section className="card stack"><h2>Tuya / Ekaza</h2>
-        {tuya.configured ? <Status ok={!tuya.error}>{tuya.error || `${tuya.local} de ${tuya.total} direto pela rede de casa. Os outros vão pela internet.`}</Status> : <Status ok={false}>Falta preencher TUYA_ACCESS_ID e TUYA_ACCESS_SECRET no arquivo .env do servidor.</Status>}
-      </section>}
+      {tuya && <Tuya status={tuya} notify={notify} synced={synced} />}
       {samsung && <SamsungTv status={samsung} notify={notify} />}
       {hidden.length > 0 && <section className="card stack"><h2>Aparelhos escondidos</h2>{hidden.map(device => <button type="button" key={device.id} onClick={() => open(device)}>{device.name}</button>)}</section>}
       <section className="card stack"><h2>Este aparelho</h2><div className="row">

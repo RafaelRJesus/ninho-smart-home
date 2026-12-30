@@ -107,6 +107,9 @@ nav button[aria-current] { background: var(--raised); color: var(--mint); }
 .card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 18px; }
 .status { color: var(--lamp); overflow-wrap: anywhere; }
 .status[data-ok='true'] { color: var(--mint); }
+/* O QR Code precisa de fundo claro para o celular ler. */
+.qr { justify-items: center; text-align: center; }
+.qr img { width: min(100%, 260px); border-radius: 10px; background: #fff; image-rendering: pixelated; }
 .tv { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .tv span { display: grid; min-width: 0; }
 .scene { display: flex; align-items: center; gap: 8px; padding: 10px 0; border-bottom: 1px solid var(--line); }
