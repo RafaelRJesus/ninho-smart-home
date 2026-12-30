@@ -79,6 +79,7 @@ export function DevicePanel({ device, command, close, notify, back }) {
         {caps.includes('volume') && <Slider label="Volume" value={state.volume} disabled={disabled} onCommit={volume => send({ volume })} />}
         {caps.includes('mute') && <button type="button" disabled={disabled} onClick={() => send({ mute: !state.mute })}>{state.mute ? <Volume2 /> : <VolumeX />}{state.mute ? 'Ativar som' : 'Tirar o som'}</button>}
         {device.provider === 'samsung' && state.power && <TvRemote device={device} notify={notify} />}
+        {state.watts !== undefined && <p className="source">Consumo agora: <b>{state.watts} W</b></p>}
         {source && <small className="source">{source}</small>}
       </>}
     </section>

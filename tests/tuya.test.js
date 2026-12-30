@@ -112,3 +112,9 @@ test('modo só rede local não usa a nuvem como reserva', async t => {
   assert.deepEqual(sent, [], 'não enviou pela nuvem');
   assert.equal(driver.status.localOnly, true);
 });
+
+test('lê o consumo (cur_power) quando a tomada mede energia', () => {
+  const props = [{ code: 'switch_1', dp: 1 }, { code: 'cur_power', dp: 19, spec: { scale: 1 } }];
+  const [device] = describe({ id: 'z', category: 'cz' }, props);
+  assert.equal(decode(device, { switch_1: true, cur_power: 453 }, props).watts, 45);
+});

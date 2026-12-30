@@ -67,5 +67,7 @@ export function decode(device, values, props) {
       state.brightness = Math.max(0, Math.min(100, Math.round(((raw - min) / (max - min)) * 100)));
     }
   }
+  const meter = props.find(prop => prop.code === 'cur_power');
+  if (meter && values[meter.code] !== undefined && values[meter.code] !== null) state.watts = Math.max(0, Math.round(Number(values[meter.code]) / scaleOf(meter.spec)));
   return state;
 }

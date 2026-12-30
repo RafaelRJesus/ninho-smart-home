@@ -172,3 +172,9 @@ legend { color: var(--muted); font-size: .9rem; margin-bottom: 4px; padding: 0; 
 [data-panel='on'] { font-size: 120%; }
 [data-panel='on'] button, [data-panel='on'] input, [data-panel='on'] select { min-height: 52px; }
 [data-panel='on'] .marker { min-width: 54px; }
+
+body { transition: background .8s ease; }
+:root[data-time='dawn']:not([data-theme='light']) body { background: radial-gradient(135% 70% at 50% -20%, #2b2442 0%, var(--bg) 55%); }
+:root[data-time='day']:not([data-theme='light']) body { background: radial-gradient(135% 70% at 50% -20%, #123a33 0%, var(--bg) 55%); }
+:root[data-time='dusk']:not([data-theme='light']) body { background: radial-gradient(135% 70% at 50% -20%, #3a2334 0%, var(--bg) 55%); }
+@media (prefers-color-scheme: light) { :root:not([data-theme='dark']) body { background: var(--bg); } }

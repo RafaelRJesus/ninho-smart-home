@@ -81,6 +81,13 @@ function App({ expired }) {
   const load = useCallback(() => api('/home').then(setHome).catch(error => (error.status === 401 ? expired() : notify(error.message))), [expired, notify]);
 
   useEffect(() => {
+    const setTime = () => { const hour = new Date().getHours(); document.documentElement.dataset.time = hour < 6 ? 'night' : hour < 10 ? 'dawn' : hour < 18 ? 'day' : hour < 21 ? 'dusk' : 'night'; };
+    setTime();
+    const clock = setInterval(setTime, 600000);
+    return () => clearInterval(clock);
+  }, []);
+
+  useEffect(() => {
     load();
     const source = new EventSource('/api/events');
     source.onopen = () => { setLive(true); load(); };
@@ -127,7 +134,8 @@ function App({ expired }) {
   const lightsOn = visible.filter(device => device.type === 'light' && device.state.online && device.state.power).length;
   const poweredOn = visible.filter(device => device.type !== 'light' && device.caps.includes('power') && device.state.online && device.state.power).length;
   const online = visible.filter(device => device.state.online).length;
-  const summary = `${lightsOn} ${lightsOn === 1 ? 'luz acesa' : 'luzes acesas'} · ${poweredOn} ${poweredOn === 1 ? 'ligado' : 'ligados'} · ${online}/${visible.length} conectados`;
+  const watts = visible.reduce((sum, device) => sum + (device.state.watts || 0), 0);
+  const summary = `${lightsOn} ${lightsOn === 1 ? 'luz acesa' : 'luzes acesas'} · ${poweredOn} ${poweredOn === 1 ? 'ligado' : 'ligados'} · ${online}/${visible.length} conectados${watts ? ` · ${watts} W` : ''}`;
 
   return (
     <div className="app">
