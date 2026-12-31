@@ -12,8 +12,8 @@ import { DeviceIcon, describeState } from './device.jsx';
 const WALL = 0.9;
 const HEIGHT = { light: 1.5, ac: 1.25, tv: 0.9, switch: 1.05, plug: 0.5, usb: 0.5, usbc: 0.5, outlet: 0.5, camera: 1.7 };
 const wallHeight = type => HEIGHT[type] ?? 0.5;
-const FLOOR_OFF = new Color('#24433c');
-const FLOOR_ON = new Color('#e0a644');
+const FLOOR_OFF = new Color('#10201c');
+const FLOOR_ON = new Color('#c9913f');
 const box = new RoundedBoxGeometry(1, 1, 1, 4, 0.18);
 const ball = new SphereGeometry(0.12, 20, 16);
 const cyl = new CylinderGeometry(1, 1, 1, 16);
@@ -68,6 +68,10 @@ class HouseScene {
     this.screenOff = new MeshStandardMaterial({ color: '#1b2a28', roughness: 0.45, metalness: 0.25 });
     this.screenOn = new MeshStandardMaterial({ color: '#15304a', emissive: '#2f6bff', emissiveIntensity: 0.25, roughness: 0.4, metalness: 0.2 });
     this.detail = new MeshStandardMaterial({ color: '#394a45', roughness: 0.6, metalness: 0.35 });
+    this.wood = new MeshStandardMaterial({ color: '#3a2c22', roughness: 0.75, metalness: 0.05 });
+    this.fabric = new MeshStandardMaterial({ color: '#3b4a63', roughness: 0.85, metalness: 0 });
+    this.ceramic = new MeshStandardMaterial({ color: '#b9c3c3', roughness: 0.4, metalness: 0.1 });
+    this.metal = new MeshStandardMaterial({ color: '#2b3136', roughness: 0.5, metalness: 0.5 });
     this.blob = new MeshBasicMaterial({ map: blobTexture, transparent: true, depthWrite: false });
     this.slow = 0;
     this.floors = new Map();
@@ -92,11 +96,38 @@ class HouseScene {
     this.invalidate();
   }
 
+  // Móveis estilizados por tipo de cômodo (deduzido do nome), só para dar vida.
+  furnish(name, x, y, w, h) {
+    const n = (name || '').toLowerCase();
+    const cx = x + w / 2, cz = y + h / 2;
+    const add = (mat, size, pos) => addBox(this.house, mat, size, pos);
+    const has = (...keys) => keys.some(k => n.includes(k));
+    if (has('cozinha', 'copa')) {
+      add(this.wood, [w * 0.7, 0.44, h * 0.14], [cx, 0.22, y + h * 0.1]);
+      add(this.metal, [w * 0.7, 0.05, h * 0.16], [cx, 0.46, y + h * 0.1]);
+    } else if (has('banheiro', 'lavabo', 'toalete', 'wc')) {
+      add(this.ceramic, [Math.min(w, h) * 0.22, 0.4, Math.min(w, h) * 0.28], [x + w * 0.22, 0.2, y + h * 0.25]);
+      add(this.ceramic, [Math.min(w, h) * 0.3, 0.12, Math.min(w, h) * 0.2], [x + w * 0.74, 0.46, y + h * 0.22]);
+    } else if (has('suíte', 'suite', 'quarto', 'dorm')) {
+      add(this.fabric, [w * 0.46, 0.22, h * 0.5], [cx, 0.11, cz + h * 0.02]);
+      add(this.wood, [w * 0.5, 0.34, 0.08], [cx, 0.17, cz - h * 0.24]);
+      add(this.ceramic, [w * 0.18, 0.08, h * 0.1], [cx, 0.26, cz - h * 0.12]);
+    } else if (has('sala', 'estar', 'living')) {
+      add(this.fabric, [w * 0.5, 0.18, h * 0.2], [cx, 0.09, y + h * 0.78]);
+      add(this.fabric, [w * 0.5, 0.26, 0.08], [cx, 0.13, y + h * 0.86]);
+    } else if (has('escrit', 'office')) {
+      add(this.wood, [w * 0.5, 0.05, h * 0.2], [cx, 0.42, y + h * 0.22]);
+      add(this.metal, [0.05, 0.42, 0.05], [cx - w * 0.2, 0.21, y + h * 0.17]);
+      add(this.metal, [0.05, 0.42, 0.05], [cx + w * 0.2, 0.21, y + h * 0.17]);
+      add(this.fabric, [w * 0.18, 0.18, h * 0.14], [cx, 0.09, y + h * 0.42]);
+    }
+  }
+
   setRooms(rooms) {
     this.house.clear();
     this.floors.forEach(material => material.dispose());
     this.floors.clear();
-    for (const { id, x, y, w, h } of rooms) {
+    for (const { id, name, x, y, w, h } of rooms) {
       const material = new MeshStandardMaterial({ color: FLOOR_OFF, roughness: 0.95, metalness: 0 });
       this.floors.set(id, material);
       const t = 0.07;
@@ -106,6 +137,7 @@ class HouseScene {
       // As paredes da frente são baixas para não esconder os cômodos.
       addBox(this.house, this.wall, [w, 0.16, t], [x + w / 2, 0.08, y + h - t / 2]);
       addBox(this.house, this.wall, [t, 0.16, h - 2 * t], [x + w - t / 2, 0.08, y + h / 2]);
+      this.furnish(name, x, y, w, h);
     }
     this.bounds = rooms.length ? {
       x1: Math.min(...rooms.map(room => room.x)), z1: Math.min(...rooms.map(room => room.y)),
@@ -241,7 +273,7 @@ class HouseScene {
     cancelAnimationFrame(this.frame);
     this.controls.dispose();
     this.floors.forEach(material => material.dispose());
-    [this.wall, this.gadgetOff, this.gadgetOn, this.bulbOn, this.screenOff, this.screenOn, this.detail, this.blob].forEach(material => material.dispose());
+    [this.wall, this.gadgetOff, this.gadgetOn, this.bulbOn, this.screenOff, this.screenOn, this.detail, this.wood, this.fabric, this.ceramic, this.metal, this.blob].forEach(material => material.dispose());
     this.composer.dispose();
     this.renderer.dispose();
   }
