@@ -118,11 +118,11 @@ function App({ expired }) {
   const toggle = device => command(device, { power: !device.state.power });
   const toggleUnit = unit => (unit.multi ? Promise.all(unit.outlets.map(outlet => command(outlet, { power: !unit.state.power }))) : toggle(unit.outlets[0]));
   // Troca de tela com transição suave quando o navegador suporta (e sem animação para quem prefere menos movimento).
-  const go = useCallback(view => {
+  const go = view => {
     const smooth = typeof document !== 'undefined' && document.startViewTransition && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     if (smooth) document.startViewTransition(() => flushSync(() => setView(view)));
     else setView(view);
-  }, []);
+  };
   const open = item => { setSelectedId(item.id); go('home'); };
   const run = (promise, name) => promise.then(result => notify(result.reply || (result.failed.length ? `Sem resposta de: ${result.failed.join(', ')}.` : `Cena "${name}" executada.`))).catch(error => notify(error.message));
   const tap = unit => {
