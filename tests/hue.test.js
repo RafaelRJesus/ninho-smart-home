@@ -50,3 +50,35 @@ test('pareia, descobre as lâmpadas e envia brilho', async () => {
   assert.equal(put.path, '/clip/v2/resource/light/aaa');
   assert.deepEqual(put.body, { on: { on: true }, dimming: { brightness: 40 } });
 });
+
+test('lâmpada de cor: expõe cor e tom, e envia xy/mirek', async () => {
+  const store = newStore();
+  const calls = [];
+  const colorLight = {
+    id: 'ccc', metadata: { name: 'Fita LED' }, on: { on: true },
+    dimming: { brightness: 50 }, color: { xy: { x: 0.3, y: 0.3 } },
+    color_temperature: { mirek: 303 }, // meio da faixa → ~50
+  };
+  const request = async (ip, path, options = {}) => {
+    calls.push({ ip, path, ...options });
+    if (path === '/api') return [{ success: { username: 'k' } }];
+    if (path === '/clip/v2/resource/light') return { data: [colorLight] };
+    return {};
+  };
+  const driver = new HueDriver({ store, request });
+  await driver.pair('192.168.10.2');
+
+  const [device] = await driver.discover();
+  assert.deepEqual(device.caps, ['power', 'brightness', 'warmth', 'color']);
+
+  const states = [];
+  driver.start((id, state) => states.push(state));
+  await driver.refresh();
+  assert.equal(states[0].warmth, 50);
+
+  await driver.send({ externalId: 'ccc' }, { warmth: 0 }); // 0 = quente → mirek máximo (454)
+  await driver.send({ externalId: 'ccc' }, { color: 0 });  // vermelho
+  const puts = calls.filter(c => c.method === 'PUT');
+  assert.equal(puts[0].body.color_temperature.mirek, 454);
+  assert.ok(puts[1].body.color.xy.x > 0.6 && puts[1].body.color.xy.y < 0.35); // vermelho fica no canto
+});

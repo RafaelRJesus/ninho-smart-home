@@ -4,6 +4,26 @@ import { AppError } from '../errors.js';
 // A ponte Hue usa certificado próprio na rede local; aceitamos só nela.
 const insecure = new https.Agent({ rejectUnauthorized: false });
 
+// Limites de temperatura de cor das lâmpadas Hue (mired): 153 = fria, 454 = quente.
+const MIREK_COOL = 153;
+const MIREK_WARM = 454;
+const warmthToMirek = warmth => Math.max(MIREK_COOL, Math.min(MIREK_WARM, Math.round(MIREK_WARM - (Math.max(0, Math.min(100, warmth)) / 100) * (MIREK_WARM - MIREK_COOL))));
+const mirekToWarmth = mirek => Math.max(0, Math.min(100, Math.round(((MIREK_WARM - mirek) / (MIREK_WARM - MIREK_COOL)) * 100)));
+
+// Converte um matiz (0–360, cor cheia) para as coordenadas xy que a ponte Hue usa.
+function hueToXy(hueDeg) {
+  const h = (((hueDeg % 360) + 360) % 360) / 60;
+  const x = 1 - Math.abs((h % 2) - 1);
+  const [r, g, b] = h < 1 ? [1, x, 0] : h < 2 ? [x, 1, 0] : h < 3 ? [0, 1, x] : h < 4 ? [0, x, 1] : h < 5 ? [x, 0, 1] : [1, 0, x];
+  const gamma = v => (v > 0.04045 ? ((v + 0.055) / 1.055) ** 2.4 : v / 12.92);
+  const [R, G, B] = [gamma(r), gamma(g), gamma(b)];
+  const X = R * 0.4124 + G * 0.3576 + B * 0.1805;
+  const Y = R * 0.2126 + G * 0.7152 + B * 0.0722;
+  const Z = R * 0.0193 + G * 0.1192 + B * 0.9505;
+  const sum = X + Y + Z || 1;
+  return { x: Number((X / sum).toFixed(4)), y: Number((Y / sum).toFixed(4)) };
+}
+
 function hueRequest(ip, path, { method = 'GET', key, body } = {}) {
   return new Promise((resolve, reject) => {
     const data = body ? JSON.stringify(body) : null;
@@ -58,19 +78,19 @@ export class HueDriver {
       via: 'local',
       power: Boolean(light.on?.on),
       ...(light.dimming ? { brightness: Math.round(light.dimming.brightness) } : {}),
+      ...(light.color_temperature?.mirek ? { warmth: mirekToWarmth(light.color_temperature.mirek) } : {}),
     };
   }
 
   async discover() {
     if (!this.config.key) return [];
-    return (await this.lights()).map(light => ({
-      id: `hue:${light.id}`,
-      provider: 'hue',
-      externalId: light.id,
-      name: light.metadata?.name || 'Luz Hue',
-      type: 'light',
-      caps: light.dimming ? ['power', 'brightness'] : ['power'],
-    }));
+    return (await this.lights()).map(light => {
+      const caps = ['power'];
+      if (light.dimming) caps.push('brightness');
+      if (light.color_temperature) caps.push('warmth');
+      if (light.color) caps.push('color');
+      return { id: `hue:${light.id}`, provider: 'hue', externalId: light.id, name: light.metadata?.name || 'Luz Hue', type: 'light', caps };
+    });
   }
 
   start(onState) { this.onState = onState; }
@@ -86,6 +106,8 @@ export class HueDriver {
     const body = {};
     if (controls.power !== undefined) body.on = { on: Boolean(controls.power) };
     if (controls.brightness !== undefined) body.dimming = { brightness: Math.max(1, Math.min(100, controls.brightness)) };
+    if (controls.warmth !== undefined) body.color_temperature = { mirek: warmthToMirek(controls.warmth) };
+    if (controls.color !== undefined) body.color = { xy: hueToXy(controls.color) };
     const response = await this.request(this.config.ip, `/clip/v2/resource/light/${device.externalId}`, { method: 'PUT', key: this.config.key, body });
     if (response?.errors?.length) throw new AppError(`A ponte Hue recusou: ${response.errors[0].description}`);
   }

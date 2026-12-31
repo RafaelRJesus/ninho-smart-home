@@ -4,14 +4,27 @@ import { api } from './api.js';
 import { TvRemote } from './TvRemote.jsx';
 import { DeviceIcon, MODES, TYPES, describeState } from './device.jsx';
 
-function Slider({ label, value = 0, disabled, onCommit }) {
+function Slider({ label, value = 0, suffix = '%', disabled, onCommit }) {
   const [draft, setDraft] = useState(value);
   useEffect(() => setDraft(value), [value]);
   const commit = () => { if (draft !== value) onCommit(draft); };
   return (
     <label className="slider">
-      <span>{label}<b>{draft}%</b></span>
+      <span>{label}<b>{draft}{suffix}</b></span>
       <input type="range" min="0" max="100" value={draft} disabled={disabled} onChange={event => setDraft(Number(event.target.value))} onPointerUp={commit} onKeyUp={commit} />
+    </label>
+  );
+}
+
+// Seletor de cor por matiz (0–360) com uma faixa de arco-íris.
+function ColorSlider({ value = 0, disabled, onCommit }) {
+  const [draft, setDraft] = useState(value);
+  useEffect(() => setDraft(value), [value]);
+  const commit = () => onCommit(draft);
+  return (
+    <label className="slider color">
+      <span>Cor<b style={{ color: `hsl(${draft} 85% 55%)` }}>●</b></span>
+      <input type="range" min="0" max="360" value={draft} disabled={disabled} style={{ background: 'linear-gradient(to right,#ff0000,#ffff00,#00ff00,#00ffff,#0000ff,#ff00ff,#ff0000)' }} onChange={event => setDraft(Number(event.target.value))} onPointerUp={commit} onKeyUp={commit} />
     </label>
   );
 }
@@ -76,6 +89,8 @@ export function DevicePanel({ device, command, close, notify, back }) {
         {caps.includes('temperature') && <Temperature value={state.temperature} ambient={state.ambient} disabled={disabled} onCommit={temperature => send({ temperature })} />}
         {caps.includes('mode') && state.modes?.length > 0 && <div className="segments" role="group" aria-label="Modo">{state.modes.map(mode => <button type="button" key={mode} aria-pressed={state.mode === mode} disabled={disabled} onClick={() => send({ mode })}>{MODES[mode] || mode}</button>)}</div>}
         {caps.includes('brightness') && <Slider label="Brilho" value={state.brightness} disabled={disabled} onCommit={brightness => send({ brightness })} />}
+        {caps.includes('warmth') && <Slider label="Tom da luz (quente → fria)" suffix="" value={state.warmth} disabled={disabled} onCommit={warmth => send({ warmth })} />}
+        {caps.includes('color') && <ColorSlider value={state.color} disabled={disabled} onCommit={color => send({ color })} />}
         {caps.includes('volume') && <Slider label="Volume" value={state.volume} disabled={disabled} onCommit={volume => send({ volume })} />}
         {caps.includes('mute') && <button type="button" disabled={disabled} onClick={() => send({ mute: !state.mute })}>{state.mute ? <Volume2 /> : <VolumeX />}{state.mute ? 'Ativar som' : 'Tirar o som'}</button>}
         {device.provider === 'samsung' && state.power && <TvRemote device={device} notify={notify} />}

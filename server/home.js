@@ -7,7 +7,7 @@ const TYPES = ['light', 'plug', 'usb', 'usbc', 'switch', 'ac', 'tv', 'camera'];
 const WALLS = ['n', 's', 'e', 'w'];
 const NAME_TYPES = [[/\b(usb[-\s]?c|type[-\s]?c|tipo[-\s]?c)\b/i, 'usbc'], [/\busb\b/i, 'usb'], [/interruptor|interrup/i, 'switch']];
 const typeFromName = name => NAME_TYPES.find(([pattern]) => pattern.test(name))?.[1] || null;
-const LIMITS = { brightness: [0, 100], volume: [0, 100], temperature: [16, 30] };
+const LIMITS = { brightness: [0, 100], volume: [0, 100], temperature: [16, 30], warmth: [0, 100], color: [0, 360] };
 const text = (value, label, max = 40) => {
   const clean = String(value ?? '').trim();
   if (!clean || clean.length > max) throw new AppError(`${label}: use de 1 a ${max} caracteres.`);
