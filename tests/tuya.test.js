@@ -118,3 +118,27 @@ test('lê o consumo (cur_power) quando a tomada mede energia', () => {
   const [device] = describe({ id: 'z', category: 'cz' }, props);
   assert.equal(decode(device, { switch_1: true, cur_power: 453 }, props).watts, 45);
 });
+
+test('luz RGB: expõe cor/tom, troca de modo e converte valores', () => {
+  const props = [
+    { code: 'switch_led', dp: 20 },
+    { code: 'bright_value_v2', dp: 22, spec: { min: 10, max: 1000 } },
+    { code: 'temp_value_v2', dp: 23, spec: { min: 0, max: 1000 } },
+    { code: 'colour_data_v2', dp: 24, spec: { type: 'string' } },
+    { code: 'work_mode', dp: 21, spec: { type: 'enum' } },
+  ];
+  const [device] = describe({ id: 'led', category: 'dj' }, props);
+  assert.deepEqual(device.caps, ['power', 'brightness', 'warmth', 'color']);
+
+  const warm = encode(device, { warmth: 0 }, props);
+  assert.deepEqual(warm.map(c => [c.dp, c.value]), [[23, 0], [21, 'white']]);
+
+  const red = encode(device, { color: 0 }, props);
+  assert.equal(red[0].dp, 24);
+  assert.equal(red[0].value.slice(0, 4), '0000'); // matiz 0 = vermelho
+  assert.deepEqual(red[1], { ...props[4], value: 'colour' });
+
+  const state = decode(device, { switch_led: true, temp_value_v2: 1000, colour_data_v2: '016803e803e8' }, props);
+  assert.equal(state.warmth, 100);
+  assert.equal(state.color, 360 % 360 === 0 ? 0 : 360); // 0x168 = 360 -> 0
+});
