@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ACESFilmicToneMapping, AmbientLight, CanvasTexture, Color, DirectionalLight, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, PMREMGenerator, PerspectiveCamera, PlaneGeometry, Scene, SphereGeometry, Vector2, Vector3, WebGLRenderer } from 'three';
+import { ACESFilmicToneMapping, AmbientLight, CanvasTexture, Color, CylinderGeometry, DirectionalLight, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, PMREMGenerator, PerspectiveCamera, PlaneGeometry, Scene, SphereGeometry, Vector2, Vector3, WebGLRenderer } from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
@@ -16,6 +16,7 @@ const FLOOR_OFF = new Color('#24433c');
 const FLOOR_ON = new Color('#e0a644');
 const box = new RoundedBoxGeometry(1, 1, 1, 4, 0.18);
 const ball = new SphereGeometry(0.12, 20, 16);
+const cyl = new CylinderGeometry(1, 1, 1, 16);
 const disc = new PlaneGeometry(1, 1);
 // Sombra de contato suave (um "blob" com gradiente), gerada uma vez.
 const blobTexture = (() => {
@@ -64,6 +65,9 @@ class HouseScene {
     this.gadgetOff = new MeshStandardMaterial({ color: '#cdddd6', roughness: 0.55, metalness: 0.12 });
     this.gadgetOn = new MeshStandardMaterial({ color: '#eafff6', emissive: '#4fd6a4', emissiveIntensity: 0.9, roughness: 0.4, metalness: 0.12 });
     this.bulbOn = new MeshStandardMaterial({ color: '#fff1cf', emissive: '#ffc861', emissiveIntensity: 1.2, roughness: 0.4, metalness: 0 });
+    this.screenOff = new MeshStandardMaterial({ color: '#1b2a28', roughness: 0.45, metalness: 0.25 });
+    this.screenOn = new MeshStandardMaterial({ color: '#15304a', emissive: '#2f6bff', emissiveIntensity: 0.25, roughness: 0.4, metalness: 0.2 });
+    this.detail = new MeshStandardMaterial({ color: '#394a45', roughness: 0.6, metalness: 0.35 });
     this.blob = new MeshBasicMaterial({ map: blobTexture, transparent: true, depthWrite: false });
     this.slow = 0;
     this.floors = new Map();
@@ -110,21 +114,66 @@ class HouseScene {
     this.fit();
   }
 
+  // Monta um modelo simples, mas reconhecível, para cada tipo de aparelho.
+  buildGadget(type, on) {
+    const group = new Group();
+    const body = on ? this.gadgetOn : this.gadgetOff;
+    const part = (geometry, material, [sx, sy, sz], [px, py, pz] = [0, 0, 0], rx = 0) => {
+      const mesh = new Mesh(geometry, material);
+      mesh.scale.set(sx, sy, sz);
+      mesh.position.set(px, py, pz);
+      if (rx) mesh.rotation.x = rx;
+      group.add(mesh);
+      return mesh;
+    };
+    if (type === 'light') {
+      part(ball, on ? this.bulbOn : this.gadgetOff, [1, 1, 1]);
+      part(cyl, this.detail, [0.05, 0.07, 0.05], [0, 0.14, 0]);
+      return group;
+    }
+    const [w, h, d] = SHAPES[type] || SHAPES.plug;
+    if (type === 'tv') {
+      part(box, body, [w, h, d]);
+      part(disc, on ? this.screenOn : this.screenOff, [w * 0.9, h * 0.82, 1], [0, 0, d / 2 + 0.002]);
+      part(box, body, [w * 0.28, 0.05, d + 0.14], [0, -h / 2 - 0.03, 0]);
+      return group;
+    }
+    if (type === 'ac') {
+      part(box, body, [w, h, d]);
+      for (let i = 0; i < 3; i += 1) part(disc, this.detail, [w * 0.82, 0.02, 1], [0, -h * 0.12 - i * 0.05, d / 2 + 0.002]);
+      return group;
+    }
+    if (type === 'switch') {
+      part(box, body, [w, h, d]);
+      part(box, on ? this.gadgetOn : this.detail, [w * 0.5, h * 0.6, d * 0.7], [0, 0, d / 2]);
+      return group;
+    }
+    if (type === 'camera') {
+      part(box, body, [w, h, d]);
+      part(cyl, this.detail, [0.07, 0.06, 0.07], [0, 0, d / 2 + 0.01], Math.PI / 2);
+      return group;
+    }
+    // tomada / usb / usb-c / régua
+    part(box, body, [w, h, d]);
+    for (const dx of [-0.035, 0.035]) part(cyl, this.detail, [0.018, 0.045, 0.018], [dx, 0, d / 2 + 0.004], Math.PI / 2);
+    return group;
+  }
+
   setDevices(devices) {
     this.gadgets.clear();
     const lit = new Map();
     for (const { type, roomId, x, y, wall, state } of devices) {
       const on = state.online && state.power;
+      const gadget = this.buildGadget(type, on);
       if (type === 'light') {
-        const mesh = new Mesh(ball, on ? this.bulbOn : this.gadgetOff);
-        mesh.position.set(x, HEIGHT.light - 0.35, y);
-        this.gadgets.add(mesh);
+        gadget.position.set(x, HEIGHT.light - 0.35, y);
+        this.gadgets.add(gadget);
         if (on) lit.set(roomId, Math.max(lit.get(roomId) || 0, 0.35 + (state.brightness ?? 100) / 180));
       } else {
-        // Aparelho de parede: a face fina encosta na parede.
-        let shape = SHAPES[type] || SHAPES.plug;
-        if (wall === 'e' || wall === 'w') shape = [shape[2], shape[1], shape[0]];
-        addBox(this.gadgets, on ? this.gadgetOn : this.gadgetOff, shape, [x, wallHeight(type) - 0.35, y]);
+        // Aparelho de parede: a face fina encosta na parede (gira o modelo nas paredes laterais).
+        if (wall === 'e' || wall === 'w') gadget.rotation.y = Math.PI / 2;
+        gadget.position.set(x, wallHeight(type) - 0.35, y);
+        this.gadgets.add(gadget);
         if (!wall) {
           const shadow = new Mesh(disc, this.blob);
           shadow.rotation.x = -Math.PI / 2;
@@ -192,7 +241,7 @@ class HouseScene {
     cancelAnimationFrame(this.frame);
     this.controls.dispose();
     this.floors.forEach(material => material.dispose());
-    [this.wall, this.gadgetOff, this.gadgetOn, this.bulbOn, this.blob].forEach(material => material.dispose());
+    [this.wall, this.gadgetOff, this.gadgetOn, this.bulbOn, this.screenOff, this.screenOn, this.detail, this.blob].forEach(material => material.dispose());
     this.composer.dispose();
     this.renderer.dispose();
   }
