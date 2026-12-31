@@ -245,3 +245,29 @@ button.primary, .power:not([data-on='true']), .scene .run, .gate form > button {
 }
 .segments button[aria-pressed='true'] { background: var(--accent-grad) !important; border: 0; color: #042018; box-shadow: var(--neon-glow); }
 .switch[aria-checked='true']::before { background: linear-gradient(90deg, #1f9f74, #35e0a8); box-shadow: 0 0 12px rgba(95, 224, 176, .5); }
+
+/* ---- v2: fazer o vidro e o neon realmente aparecerem ---- */
+:root:not([data-theme='light']) body::before {
+  content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  background:
+    radial-gradient(38% 48% at 15% 18%, rgba(63, 182, 255, .20), transparent 70%),
+    radial-gradient(45% 55% at 88% 82%, rgba(95, 224, 176, .18), transparent 72%),
+    radial-gradient(40% 40% at 70% 10%, rgba(120, 90, 255, .12), transparent 70%);
+}
+/* Painéis mais translúcidos, para o brilho do fundo atravessar o vidro. */
+:root:not([data-theme='light']) .side,
+:root:not([data-theme='light']) .plan-side { background: rgba(13, 25, 23, .44); }
+:root:not([data-theme='light']) nav { background: rgba(10, 20, 18, .55); }
+:root:not([data-theme='light']) .summary { border-color: rgba(150, 235, 205, .22); color: var(--text); }
+
+/* Linha ativa realça de leve (neon). */
+.side .device[data-on='true'] { border-radius: 12px; background: linear-gradient(90deg, rgba(95, 224, 176, .12), transparent 70%); }
+.side .device[data-on='true'] .device-name svg { color: var(--mint); filter: drop-shadow(0 0 6px rgba(95, 224, 176, .5)); }
+
+/* Cabeçalho de seção com um tracinho neon. */
+.side h2 { display: flex; align-items: center; gap: 8px; }
+.side h2::before { content: ''; width: 14px; height: 2px; border-radius: 2px; background: var(--accent-grad); box-shadow: var(--neon-glow); }
+
+/* Menu lateral: item ativo com um filete neon à esquerda. */
+nav button[aria-current] { position: relative; }
+nav button[aria-current]::before { content: ''; position: absolute; left: 2px; top: 14px; bottom: 14px; width: 3px; border-radius: 3px; background: var(--accent-grad); box-shadow: var(--neon-glow); }
