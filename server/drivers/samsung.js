@@ -272,8 +272,9 @@ export class SamsungDriver {
     while (Date.now() < limit) {
       const info = await this.info(tv.ip);
       if (info?.on) return;
-      if (info && !pressed) { pressed = true; await this.pressPower(tv); } // em espera, mas ainda na rede
-      else if (!info && tv.mac) this.wakeUp(tv.mac, tv.ip);
+      if (tv.mac) this.wakeUp(tv.mac, tv.ip); // acorda pela rede (Wake-on-LAN)
+      // na The Frame o toque curto só abre o modo arte; segura a tecla para ligar de verdade
+      if (info && !pressed) { pressed = true; await this.pressPower(tv, tv.frame); }
       await pause(this.times.step);
     }
     throw new AppError('A TV não ligou pela rede. Ative "Ligar com dispositivo móvel" nos ajustes de rede dela.', 502);

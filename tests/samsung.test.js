@@ -88,10 +88,12 @@ test('liga pela tecla em espera e por Wake-on-LAN quando está fora da rede', as
   await home.sync();
   tv.power = 'standby';
   await home.command(ID, { power: true });
-  assert.deepEqual([tv.power, tv.keys, tv.woken], ['on', ['Click KEY_POWER'], 0]);
+  assert.deepEqual([tv.power, tv.keys], ['on', ['Click KEY_POWER']]);
+  assert.ok(tv.woken >= 1); // dispara Wake-on-LAN mesmo em espera, para acordar a The Frame
+  const before = tv.woken;
   Object.assign(tv, { reachable: false, canWake: true });
   await home.command(ID, { power: true });
-  assert.equal(tv.woken, 1);
+  assert.ok(tv.woken > before);
 });
 
 test('avisa qual ajuste falta quando a TV não acorda', async t => {
