@@ -180,3 +180,12 @@ body { transition: background .8s ease; }
 @media (prefers-color-scheme: light) { :root:not([data-theme='dark']) body { background: var(--bg); } }
 
 .side ul .device { content-visibility: auto; contain-intrinsic-size: 0 64px; }
+
+/* Transição suave ao trocar de tela (Casa/Cenas/Planta/Ajustes). */
+.view { view-transition-name: tela; }
+@media (prefers-reduced-motion: no-preference) {
+  ::view-transition-old(tela) { animation: tela-sai 150ms ease both; }
+  ::view-transition-new(tela) { animation: tela-entra 220ms ease both; }
+  @keyframes tela-sai { to { opacity: 0; transform: translateY(-6px); } }
+  @keyframes tela-entra { from { opacity: 0; transform: translateY(10px); } }
+}

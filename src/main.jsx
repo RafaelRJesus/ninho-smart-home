@@ -1,4 +1,5 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import { House, PenLine, Play, Power, Send, Settings as SettingsIcon, Workflow, X } from 'lucide-react';
 import { api, post } from './api.js';
@@ -116,7 +117,13 @@ function App({ expired }) {
   };
   const toggle = device => command(device, { power: !device.state.power });
   const toggleUnit = unit => (unit.multi ? Promise.all(unit.outlets.map(outlet => command(outlet, { power: !unit.state.power }))) : toggle(unit.outlets[0]));
-  const open = item => { setSelectedId(item.id); setView('home'); };
+  // Troca de tela com transição suave quando o navegador suporta (e sem animação para quem prefere menos movimento).
+  const go = useCallback(view => {
+    const smooth = typeof document !== 'undefined' && document.startViewTransition && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    if (smooth) document.startViewTransition(() => flushSync(() => setView(view)));
+    else setView(view);
+  }, []);
+  const open = item => { setSelectedId(item.id); go('home'); };
   const run = (promise, name) => promise.then(result => notify(result.reply || (result.failed.length ? `Sem resposta de: ${result.failed.join(', ')}.` : `Cena "${name}" executada.`))).catch(error => notify(error.message));
   const tap = unit => {
     if (unit.busy) return;
@@ -139,13 +146,13 @@ function App({ expired }) {
 
   return (
     <div className="app">
-      <nav aria-label="Principal">{VIEWS.map(([id, label, Icon]) => <button type="button" key={id} aria-current={view === id ? 'page' : undefined} onClick={() => setView(id)}><Icon aria-hidden="true" /><span>{label}</span></button>)}</nav>
-      <main>
+      <nav aria-label="Principal">{VIEWS.map(([id, label, Icon]) => <button type="button" key={id} aria-current={view === id ? 'page' : undefined} onClick={() => go(id)}><Icon aria-hidden="true" /><span>{label}</span></button>)}</nav>
+      <main className="view">
         {!live && <p className="offline" role="status">Reconectando ao servidor…</p>}
         <Suspense fallback={<p className="notice hint">Carregando…</p>}>
           {view === 'home' && <div className="home">
             {home.rooms.length ? <House3D rooms={home.rooms} devices={units} selectedId={selectedId} onTap={tap} />
-              : <div className="notice"><h1>Monte a planta da casa</h1><p className="hint">Desenhe os cômodos com as medidas em metros para o mapa 3D aparecer aqui.</p><button type="button" className="primary" onClick={() => setView('plan')}>Desenhar planta</button></div>}
+              : <div className="notice"><h1>Monte a planta da casa</h1><p className="hint">Desenhe os cômodos com as medidas em metros para o mapa 3D aparecer aqui.</p><button type="button" className="primary" onClick={() => go('plan')}>Desenhar planta</button></div>}
             <aside className="side">
               {visible.length > 0 && <p className="summary" role="status">{summary}</p>}
               {selectedUnit && <UnitPanel key={selectedUnit.id} unit={selectedUnit} open={open} toggle={toggle} toggleAll={toggleUnit} close={() => setSelectedId(null)} />}
@@ -153,11 +160,11 @@ function App({ expired }) {
               <CommandBar run={run} />
               {home.scenes.length > 0 && <div className="chips">{home.scenes.map(scene => <button type="button" key={scene.id} onClick={() => run(post(`/scenes/${scene.id}/run`), scene.name)}><Play />{scene.name}</button>)}</div>}
               {groups.map(([name, items]) => <section key={name}><h2>{name}</h2><ul>{items.map(unit => <DeviceRow key={unit.id} device={unit} open={open} toggle={toggleUnit} />)}</ul></section>)}
-              {!visible.length && <div className="stack"><p className="hint">Nenhum aparelho ainda. Conecte a Tuya e a TV Samsung.</p><button type="button" onClick={() => setView('settings')}>Abrir Ajustes</button></div>}
+              {!visible.length && <div className="stack"><p className="hint">Nenhum aparelho ainda. Conecte a Tuya e a TV Samsung.</p><button type="button" onClick={() => go('settings')}>Abrir Ajustes</button></div>}
             </aside>
           </div>}
           {view === 'scenes' && <Scenes home={{ ...home, devices }} notify={notify} run={run} />}
-          {view === 'plan' && <PlanEditor home={home} notify={notify} saved={() => { notify('Planta salva.'); setView('home'); load(); }} />}
+          {view === 'plan' && <PlanEditor home={home} notify={notify} saved={() => { notify('Planta salva.'); go('home'); load(); }} />}
           {view === 'settings' && <Settings home={home} notify={notify} open={open} logout={() => post('/logout').finally(expired)} />}
         </Suspense>
       </main>
